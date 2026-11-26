@@ -6,7 +6,9 @@
 
 *A World for Every Individual.*
 
-**Current version: v2.9.1-beta.13 · Private Windows beta.** Soulseed is a local, single-user prototype in active development. The [product vision and decision record](docs/product_vision.md) describes the long-term direction.
+**Locally verified Windows build v2.9.1-beta.14 · Private beta.** Soulseed is a local, single-user prototype in active development. The [product vision and decision record](docs/product_vision.md) describes the long-term direction.
+
+**Living & Moments.** Open Moments from the main navigation. Select a record from the list, read it beside the list, and open an individual citation to inspect the archived excerpt. Beta.14 uses the beta.13 data schema. Autonomous functions are paused by default on fresh installations. [Version notes](docs/windows-release-notes.md)
 
 ## What is Soulseed?
 
@@ -35,6 +37,8 @@ Windows 10/11 x64 is the primary client. The installer is distributed privately 
 
 The browser is primarily a local development, debugging, and compatibility client. Install dependencies using the [setup guide](docs/setup_EN.md), then launch with the model disabled. See [Development runtime](docs/development_runtime.md) for configuration requirements.
 
+Run `npm --prefix frontend run dev:mobile` for the independent Living Interface demonstration. Windows Moments reads local data through the desktop's existing authentication. Stories from the mobile demonstration never enter the desktop feed. [Mobile preview](frontend/mobile-preview/README.md)
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-development.ps1 --model-off
 ```
@@ -52,6 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start-development.ps1 --mo
 
 | Level | Evidence |
 | --- | --- |
+| Local beta.14 installation | The installed files matched the candidate package. Existing conversations, long-term memories, model configuration, and settings were preserved. The daily Moments feed was empty. Evidence details and adding a bookmark were verified on isolated data. The model request ledger gained no entries during installation acceptance. |
 | Automated tests | Isolated beta.13 tests cover question provenance, deduplication, recovery, and quotas, with regressions for chat, memory, life growth, habits, opinions, and autonomous contact. |
 | Windows with simulations | beta.13 was installed over beta.12 with user data verified. Exploration, chat, and opinion continuity were exercised with isolated data and local mocks, including simulated webpages. Native notifications were checked separately with an injected test event. Earlier Windows betas recorded simulated autonomous contact and delivery to the original conversation. |
 | Live models and network | Earlier versions recorded a small number of successful live manual and background research runs, including whale vocalization. See the [technical changelog](CHANGELOG.md). The beta.13 question selection, deduplication, and retry changes have yet to be revalidated with a live provider and real webpages. |

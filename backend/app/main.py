@@ -40,6 +40,7 @@ from .life_scheduler import LifeScheduler
 from .life_instance import LifeInstance
 from .exploration_agent import ExplorationAgent
 from .exploration_repository import ExplorationRepository
+from .moments import MomentsReader, moments_router
 from .life_share import LifeShareService
 from .contact import AdapterContactGenerator, ContactService
 from .contact_scheduler import ContactScheduler
@@ -557,6 +558,7 @@ def get_memory_correction_service() -> MemoryCorrectionService:
 
 
 app.include_router(create_proposal_router(get_proposal_service, get_memory_correction_service))
+app.include_router(moments_router(MomentsReader(database.path)))
 
 
 @app.get("/api/health")

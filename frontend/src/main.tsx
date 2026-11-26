@@ -12,6 +12,7 @@ import { createApiRequest } from "./apiRequest";
 import { desktopApi, desktopTransport } from "./desktopApi";
 import { ModelSettings, modelPath, type ModelStatus } from "./ModelSettings";
 import { quotaAllowsStart, quotaMessage, type ExplorationQuota } from "./explorationQuota";
+import { DesktopMoments } from "./DesktopMoments";
 
 type Conversation = { id: string; title: string };
 type Session = { user_id: string; character_id: string };
@@ -22,7 +23,7 @@ type Exploration = { model_call_count?: number; model_diagnostics?: { reservatio
 type ExplorationAutonomy = { enabled: boolean; paused_until: string | null; cooldown_hours: number; last_started_at: string | null; last_checked_at?: string | null; last_skip_reason?: string | null; current: Exploration | null; latest: Exploration | null; quota: ExplorationQuota };
 type LifeEvent = { id: string; content: string; event_type: string; status: string; activity_status?: string | null; effective_status?: string | null; feeling?: string | null; location?: string | null; occurred_at?: string | null; planned_start_at?: string | null; planned_end_at?: string | null };
 type LifeSnapshot = { state: { mood: string | null; timezone_id: string; current_activity: LifeEvent | null }; events: LifeEvent[]; pending_shares: unknown[] };
-type View = "world" | "chat" | "diary" | "plan" | "exploration";
+type View = "world" | "chat" | "diary" | "plan" | "exploration" | "moments";
 const desktop = import.meta.env.MODE === "desktop";
 const API = desktop ? desktopApi : import.meta.env.VITE_API_URL ?? "http://127.0.0.1:8001/api";
 
@@ -136,7 +137,7 @@ function App({ characterId, userId }: { characterId: string; userId: string }) {
   const [autonomy, setAutonomy] = useState<ExplorationAutonomy | null>(null);
   const [quota, setQuota] = useState<ExplorationQuota | null>(null);
   const [explorationLoadError, setExplorationLoadError] = useState("");
-  const [view, setView] = useState<View>(() => location.hash === "#chat" ? "chat" : "world");
+  const [view, setView] = useState<View>(() => location.hash === "#chat" ? "chat" : desktop && location.hash === "#moments" ? "moments" : "world");
   const selectionKey = "soulseed-active-chat:" + JSON.stringify([API, userId, characterId]);
   const [life, setLife] = useState<LifeSnapshot | null>(null);
   const [lifeError, setLifeError] = useState("");
@@ -156,8 +157,9 @@ function App({ characterId, userId }: { characterId: string; userId: string }) {
     return () => controller.abort();
   }, []);
   useEffect(() => {
-    if (view === "chat" && location.hash !== "#chat") history.replaceState(null, "", "#chat");
-    if (view !== "chat" && location.hash === "#chat") history.replaceState(null, "", location.pathname + location.search);
+    const hash = view === "chat" || view === "moments" ? `#${view}` : "";
+    if (hash && location.hash !== hash) history.replaceState(null, "", hash);
+    if (!hash && ["#chat", "#moments"].includes(location.hash)) history.replaceState(null, "", location.pathname + location.search);
   }, [view]);
 
   useEffect(() => {
@@ -339,6 +341,7 @@ function App({ characterId, userId }: { characterId: string; userId: string }) {
     { id: "world", label: "她的世界" }, { id: "chat", label: "对话" },
     { id: "diary", label: "手帐" }, { id: "plan", label: "计划" }, { id: "exploration", label: "探索" },
   ];
+  if (desktop) navItems.push({ id: "moments", label: "经历" });
 
   const lifeStatus = <div className="life-status" aria-live="polite"><span className="status-dot" />{lifeError ? "生活状态暂不可用" : currentActivity?.content ?? (life ? "暂无进行中的活动" : "正在同步生活状态")}</div>;
   const header = <header className="site-header">
@@ -402,6 +405,8 @@ function App({ characterId, userId }: { characterId: string; userId: string }) {
       </nav>
     </div>
   </main>;
+
+  if (view === "moments") return <main className="soulseed-app">{header}<DesktopMoments characterId={characterId} request={request} /></main>;
 
   if (view === "diary") return <main className="soulseed-app">{header}<section className="content-page journal-page"><header className="view-heading"><div><p className="eyebrow">HER DAYS, AS THEY HAPPEN</p><h1>生活手帐</h1></div><span>来自已保存的生活事件</span></header>{lifeError && <p className="error" role="alert">{lifeError}</p>}{life?.events.length ? <div className="journal-list">{life.events.map((event) => <article className="journal-entry" key={event.id}><span className="entry-date">{event.occurred_at ? new Date(event.occurred_at).toLocaleDateString("zh-CN", { timeZone: timezone, month: "short", day: "numeric" }) : "计划中"}</span><div><h2>{event.content}</h2><p>{event.feeling || event.location || event.event_type}</p></div><span className="entry-status">{event.effective_status || event.status}</span></article>)}</div> : <p className="panel-empty">{life ? "这里还没有生活记录。" : "正在读取生活记录…"}</p>}</section></main>;
 

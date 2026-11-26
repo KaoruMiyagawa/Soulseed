@@ -2,3 +2,8 @@
 identifier = "allow-desktop-request"
 description = "Allows the packaged webview to reach the managed Soulseed API."
 commands.allow = ["desktop_request"]
+
+[[permission]]
+identifier = "allow-open-moment-source"
+description = "Allows the packaged webview to open a Moments source in the default browser."
+commands.allow = ["open_moment_source"]

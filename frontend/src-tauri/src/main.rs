@@ -272,6 +272,33 @@ async fn desktop_request(
     })
 }
 
+#[tauri::command]
+fn open_moment_source(window: WebviewWindow, url: &str) -> Result<(), &'static str> {
+    const ERROR: &str = "无法在浏览器打开来源。";
+    if window.label() != "main" || url.len() > 4096 {
+        return Err(ERROR);
+    }
+    let url = Url::parse(url).map_err(|_| ERROR)?;
+    let domain = url.domain().ok_or(ERROR)?.trim_end_matches('.');
+    if !matches!(url.scheme(), "http" | "https")
+        || !url.username().is_empty()
+        || url.password().is_some()
+        || !domain.contains('.')
+        || domain.ends_with(".localhost")
+        || domain.ends_with(".local")
+    {
+        return Err(ERROR);
+    }
+    let address: Vec<u16> = url.as_str().encode_utf16().chain(Some(0)).collect();
+    // The default browser opens the public source without using the sidecar client or token.
+    let result = unsafe {
+        windows_sys::Win32::UI::Shell::ShellExecuteW(
+            std::ptr::null_mut(), null(), address.as_ptr(), null(), null(), 1,
+        )
+    };
+    if result as isize <= 32 { Err(ERROR) } else { Ok(()) }
+}
+
 #[derive(Deserialize)]
 struct ContactNotification {
     message_id: Option<String>,
@@ -416,7 +443,7 @@ fn main() {
             app.manage(NotificationWatcher(Mutex::new(Some(watcher))));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_request])
+        .invoke_handler(tauri::generate_handler![desktop_request, open_moment_source])
         .build(context)
         .expect("could not initialize Soulseed window")
         .run(|app, event| {

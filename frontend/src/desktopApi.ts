@@ -13,6 +13,12 @@ declare global {
 
 export const desktopApi = "soulseed-desktop";
 
+export async function openDesktopMomentSource(url: string) {
+  const bridge = window.__TAURI__?.core;
+  if (!bridge) throw new Error("桌面服务不可用");
+  await bridge.invoke<void>("open_moment_source", { url });
+}
+
 export const desktopTransport: typeof fetch = async (input, init) => {
   const bridge = window.__TAURI__?.core;
   if (!bridge || typeof input !== "string" || !input.startsWith(desktopApi + "/")) {

@@ -6,7 +6,9 @@
 
 *A World for Every Individual.*
 
-**当前版本：v2.9.1-beta.13 · Windows 私人内测。** Soulseed 是一个持续开发的本地原型，主要面向单用户。项目的长期方向见[产品愿景与决策档案](docs/product_vision.md)。
+**本机已验收 v2.9.1-beta.14 · Windows 私人内测。** Soulseed 是一个持续开发的本地原型，主要面向单用户。项目的长期方向见[产品愿景与决策档案](docs/product_vision.md)。
+
+**Living & Moments。** 从主导航打开「经历」，在左侧选择记录，在右侧阅读结论或共同经历的确认原文。点击结论旁的来源编号可查看保存的摘录，并可在默认浏览器打开原始网页。beta.14 沿用 beta.13 的数据结构，新装时自主功能默认暂停。[版本说明](docs/windows-release-notes.md)
 
 ## Soulseed 是什么
 
@@ -35,6 +37,8 @@ Windows 10/11 x64 是目前主要使用端。安装包供私人内测，由可�
 
 网页主要用于本机开发、调试和兼容访问。可按[配置与运行指南](docs/setup.md)安装依赖，再用以下命令以关闭模型的方式启动。开发环境的配置要求见 [Development 运行说明](docs/development_runtime.md)。
 
+已确认的 Living Interface 继续通过独立移动预览提供。运行 `npm --prefix frontend run dev:mobile` 可体验预置演示。Windows 主导航中的「经历」通过既有桌面认证读取本机数据，独立预览的演示故事不会写入真实记录。[移动端预览](frontend/mobile-preview/README.md)
+
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\start-development.ps1 --model-off
 ```
@@ -52,6 +56,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\start-development.ps1 --mo
 
 | 验证层次 | 已知结果 |
 | --- | --- |
+| beta.14 本机安装 | 已核对安装文件和候选包，验证旧会话、长期记忆、模型配置及设置完整保留。日常「经历」为空，证据详情和实际添加收藏已在隔离数据中验证。安装验收期间模型请求账本无新增。 |
 | 自动测试 | beta.13 的隔离测试覆盖选题与来源、去重、恢复与额度，以及聊天、记忆、生活成长、习惯、观点和自主联系回归。 |
 | Windows 实机与模拟 | beta.13 已从 beta.12 覆盖安装并校验用户数据。以隔离数据和本机模拟验证探索、聊天与观点延续，网页由测试替身提供。原生通知以注入的测试事件单独验证。此前 Windows 内测以模拟模型记录过自主联系与原会话投递。 |
 | 真实模型与网络 | 历史版本有少量真实手动与后台探索成功案例，例如鲸歌研究。见[技术版本档案](CHANGELOG.md)。beta.13 的新选题、去重和重试尚未在真实服务商与真实网络上重验。 |
