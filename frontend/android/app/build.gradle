@@ -17,10 +17,22 @@ android {
         }
     }
     buildTypes {
+        debug {
+            applicationIdSuffix ".m2"
+            versionNameSuffix "-core-m2"
+        }
         release {
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
+    }
+
+    // Local acceptance can supply a debug-only CA and a separate application ID.
+    def qaTls = System.getenv("SOULSEED_CORE_ANDROID_QA_TLS")
+    if (qaTls) {
+        buildTypes.debug.applicationIdSuffix = ".m2qa"
+        sourceSets.debug.manifest.srcFile file("${qaTls}/AndroidManifest.xml")
+        sourceSets.debug.res.srcDir file("${qaTls}/res")
     }
 }
 

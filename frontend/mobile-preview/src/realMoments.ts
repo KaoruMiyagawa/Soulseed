@@ -42,21 +42,30 @@ const localMomentsService: MomentsService | undefined = realMode ? {
 } : undefined;
 
 export function useRealMoments(service = localMomentsService) {
-  const [state, setState] = useState<State>({ status: "loading" });
+  const [loaded, setLoaded] = useState<{ service?: MomentsService; state: State }>();
   const [revision, setRevision] = useState(0);
+  const state: State = loaded?.service === service && loaded ? loaded.state : { status: "loading" };
   useEffect(() => {
-    if (!service) return;
+    if (!service) {
+      setLoaded(undefined);
+      return;
+    }
     const controller = new AbortController();
     void (async () => {
       try {
         const feed = await service.load(controller.signal);
-        if (!controller.signal.aborted) setState({ status: "ready", feed });
+        if (!controller.signal.aborted) setLoaded({ service, state: { status: "ready", feed } });
       } catch (error) {
         if (controller.signal.aborted) return;
-        setState({ status: error instanceof ApiError && [401, 403].includes(error.status) ? "unauthorized" : "unavailable" });
+        setLoaded({ service, state: {
+          status: error instanceof ApiError && [401, 403].includes(error.status) ? "unauthorized" : "unavailable",
+        } });
       }
     })();
     return () => controller.abort();
   }, [revision, service]);
-  return { state, refresh: () => { setState({ status: "loading" }); setRevision((value) => value + 1); } };
+  return { state, refresh: () => {
+    setLoaded({ service, state: { status: "loading" } });
+    setRevision((value) => value + 1);
+  } };
 }

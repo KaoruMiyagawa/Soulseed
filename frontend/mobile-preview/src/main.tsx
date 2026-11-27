@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Chat, Threads } from "./Chat";
+import { CoreConnectionForm, type CoreConnection } from "./coreConnection";
 import { bigFish, exploreLimit, individuals, lifeEntries, research, type Message, type PlanStatus } from "./demo";
 import { Explore, ExploreStatus, Growth, Life, LifeDetail, ResearchDetail } from "./LifeExplore";
 import { MomentDialog, Moments, type OpenMoment } from "./Moments";
@@ -9,7 +10,7 @@ import { measureSurface, morphSurface, motionAllowed, revealLibrary, type Surfac
 import { useNavigation } from "./navigation";
 import { Create, Home, Library, Profile, Settings, useLibraryState } from "./Platform";
 import { Space } from "./Space";
-import { demoUrl, formatRecordTime, realMode, useRealBookmarks, useRealMoments } from "./realMoments";
+import { demoUrl, formatRecordTime, realMode as localRealMode, useRealBookmarks, useRealMoments } from "./realMoments";
 import { nativeBuild } from "./runtime";
 import { usePreviewStore } from "./store";
 import { BottomNav, Empty, Notice, Sheet } from "./ui";
@@ -43,15 +44,17 @@ function useVisualViewport() {
   }, []);
 }
 
-const individual = bigFish;
-const demoMoments = sampleMoments[individual.id] ?? [];
-const characterCard = `[data-individual-card="${individual.id}"]`;
-const characterSpace = `[data-individual-space="${individual.id}"]`;
+const demoMoments = sampleMoments[bigFish.id] ?? [];
+const characterCard = `[data-individual-card="${bigFish.id}"]`;
+const characterSpace = `[data-individual-space="${bigFish.id}"]`;
 
 function App() {
   useVisualViewport();
   const { data, setData, reset, recovered, storageUnavailable } = usePreviewStore();
-  const real = useRealMoments();
+  const [connection, setConnection] = useState<CoreConnection | null>(null);
+  const individual = connection ? { ...bigFish, name: connection.profile.name } : bigFish;
+  const realMode = localRealMode || !!connection;
+  const real = useRealMoments(connection ?? undefined);
   const feed = real.state.status === "ready" ? real.state.feed : undefined;
   const bookmarks = useRealBookmarks(feed?.bookmark_scope);
   const moments = useMemo<readonly Moment[]>(() => {
@@ -61,7 +64,7 @@ function App() {
       context: `${record.type === "exploration" ? "自主探索 · 完成于" : "共同经历 · 确认于"} ${formatRecordTime(record.time)}`,
       brief: record.type === "exploration" ? record.claims[0]?.text ?? "" : "用户已明确确认完成",
     })) ?? [];
-  }, [feed]);
+  }, [feed, realMode]);
   const saved = realMode ? bookmarks.ids : data.savedMoments;
   const library = useLibraryState();
   const view = useRef<HTMLElement>(null);
@@ -190,12 +193,12 @@ function App() {
     home: <Home nav={nav} />, library: <Library nav={nav} state={library} />, create: <Create nav={nav} />,
     settings: <Settings nav={nav} reduceMotion={data.reduceMotion}
       toggleMotion={() => setData((current) => ({ ...current, reduceMotion: !current.reduceMotion }))} />,
-    room: <Space nav={nav} individual={individual} moment={moments[0]}
+    room: <Space nav={nav} individual={individual} moment={moments[0]} profile={connection?.profile}
       saved={!!moments[0] && saved.includes(moments[0].id)} open={openMoment} />,
     chat: <Chat key={conversation.id} nav={nav} individual={individual} conversation={conversation}
       send={send} storageUnavailable={storageUnavailable} reduceMotion={data.reduceMotion} />,
     life: <Life nav={nav} individual={individual} planStates={data.planStates} changePlan={changePlan} />,
-    moments: <Moments nav={nav} individual={individual} moments={moments} saved={saved} open={openMoment}
+    moments: <Moments nav={nav} individual={individual} moments={moments} saved={saved} open={openMoment} connected={!!connection}
       status={realMode ? real.state.status : "ready"} refresh={realMode ? real.refresh : undefined} />,
     growth: <Growth nav={nav} individual={individual} />,
     explore: <Explore nav={nav} individual={individual} state={data.explore} />,
@@ -208,7 +211,20 @@ function App() {
   let detail: { title: string; body: ReactNode } | undefined;
   if (sheet === "threads") detail = { title: "会话列表", body: <Threads conversations={data.conversations}
     active={data.active} select={selectThread} create={createThread} /> };
-  if (sheet === "profile") detail = { title: individual.name, body: <Profile individual={individual} /> };
+  if (sheet === "profile") detail = { title: individual.name, body: connection ? <>
+    <p className="mp-detail-text">角色资料 · Soulseed Core</p>
+    <dl className="lm-record-meta">
+      <dt>角色标识</dt><dd>{connection.profile.character_id}</dd>
+      <dt>当前活动</dt><dd>{connection.profile.current_activity ? "已记录活动" : "暂无进行中的活动"}</dd>
+      {connection.profile.updated_at && <><dt>资料状态更新于</dt><dd>{formatRecordTime(connection.profile.updated_at)}</dd></>}
+    </dl>
+  </> : <Profile individual={individual} /> };
+  if (nativeBuild && sheet === "core-connection") detail = {
+    title: "连接 Soulseed Core",
+    body: <CoreConnectionForm connection={connection}
+      onConnect={(service) => { setConnection(service); nav.go("room", true); }}
+      onDisconnect={() => { setConnection(null); nav.go("home", true); }} />,
+  };
   if (sheet === "story") detail = {
     title: "我们的故事",
     body: <><p className="mp-caption">共同经历 · 示例记录</p>{lifeEntries.filter((entry) => entry.kind === "shared")
@@ -219,7 +235,7 @@ function App() {
     <p className="mp-detail-text">大肥鱼使用正式形象。会话内容、生活记录和研究条目来自本地演示，Lumen 与 Mira 是概念档案。</p>
     <p className="mp-detail-text">输入的内容和操作状态保存在{nativeBuild ? "此设备" : "当前浏览器"}。这个体验版独立运行，无需连接账户或模型。</p>
     {nativeBuild
-      ? <p className="mp-caption">当前为离线演示，真实服务与跨设备同步尚未接入。</p>
+      ? <p className="mp-caption">离线演示与服务端记录分别保留。可在设置中连接 Soulseed Core，读取角色资料和经历。</p>
       : <p className="mp-caption">在 HTTPS 地址打开时，可通过浏览器菜单将 Soulseed 添加到主屏幕。</p>}
   </> };
   if (sheet === "reset") detail = { title: "重置体验数据？", body: <>
@@ -255,16 +271,18 @@ function App() {
       {recovered && !storageUnavailable && route === "settings" && <Notice>旧体验数据无法读取，已恢复示例数据。</Notice>}
       <main className={`mp-screen ${immersive ? "mp-immersive" : ""} ${living ? "lm-screen" : ""}`} ref={view} key={route}>
         {!realMode || realScreen ? screens[route] : <section className="mp-content mp-missing">
-          <h1 tabIndex={-1}>真实经历 · 仅本机</h1>
+          <h1 tabIndex={-1}>{connection ? "真实经历 · 服务端" : "真实经历 · 仅本机"}</h1>
           <a className="mp-button mp-primary" {...nav.link("moments")}>查看真实经历</a>
-          <a className="mp-button mp-secondary" href={demoUrl}>打开独立演示预览</a>
+          {!connection && <a className="mp-button mp-secondary" href={demoUrl}>打开独立演示预览</a>}
         </section>}
       </main>
       {realMode ? <footer className="mp-dock"><nav aria-label="真实经历导航">
         <a {...nav.link("room")} aria-current={route === "room" ? "page" : undefined}>空间</a>
         <a {...nav.link("moments")} aria-current={route === "moments" ? "page" : undefined}>经历</a>
+        {connection && <button className="mp-link" type="button" onClick={() => nav.openSheet("core-connection")}>连接</button>}
       </nav></footer> : !immersive && route !== "home" && <BottomNav nav={nav} scope={individualView ? "individual" : "platform"} />}
-      {detail && (!realMode || sheet === "profile") && <Sheet key={sheet} title={detail.title} onClose={nav.back}>{detail.body}</Sheet>}
+      {detail && (!realMode || sheet === "profile" || sheet === "core-connection")
+        && <Sheet key={sheet} title={detail.title} onClose={nav.back}>{detail.body}</Sheet>}
       <MomentDialog id={momentId} moments={moments} origin={momentOrigin} screen={view} saved={saved}
         evidence={nav.evidence} openEvidence={nav.openEvidence}
         reduceMotion={data.reduceMotion} close={nav.back} next={(id) => nav.openSheet(`moment:${id}`)} toggleSaved={toggleSaved} />
@@ -273,7 +291,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
-if (!nativeBuild && !realMode && import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {
+if (!nativeBuild && !localRealMode && import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").catch((error: unknown) => {
     console.warn("Soulseed 移动体验的离线缓存暂不可用。", error);
   });

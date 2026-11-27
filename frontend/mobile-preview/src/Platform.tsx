@@ -157,6 +157,10 @@ export function Settings({ nav, reduceMotion, toggleMotion }: {
       <section aria-labelledby="mp-data">
         <h2 className="mp-section-label" id="mp-data">预览与数据</h2>
         <div className="mp-group">
+          {nativeBuild && <button type="button" className="mp-row" onClick={() => nav.openSheet("core-connection")}>
+            <span className="mp-row-icon"><Icon name="link" /></span>
+            <span><strong>连接 Soulseed Core</strong><small>使用服务端角色资料与经历</small></span><Icon name="next" size={17} />
+          </button>}
           <button type="button" className="mp-row" onClick={() => nav.openSheet("about")}>
             <span className="mp-row-icon"><Icon name="shield" /></span><span><strong>关于移动体验</strong><small>查看存储与演示说明</small></span><Icon name="next" size={17} />
           </button>

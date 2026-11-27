@@ -16,7 +16,7 @@ function nativeDocument(): Plugin {
       return html.replace('<link rel="manifest" href="./manifest.webmanifest" />', "")
         .replace("<title>Soulseed · 移动体验</title>", "<title>Soulseed</title>")
         .replace("<meta charset=\"UTF-8\" />", `<meta charset="UTF-8" />
-    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'" />`);
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'" />`);
     },
   };
 }
