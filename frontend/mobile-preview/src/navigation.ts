@@ -123,6 +123,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
   const { route, sheet, evidence } = location;
   const edgeSwipe = {
     onPointerDown(event: PointerEvent) {
+      if (document.documentElement.dataset.nativeBack) return;
       if (event.pointerType !== "touch" || event.clientX > 32 || route === "home" || sheet) return;
       if (event.target instanceof Element && event.target.closest("input, textarea, button, a")) return;
       gesture.current = { x: event.clientX, y: event.clientY, id: event.pointerId };

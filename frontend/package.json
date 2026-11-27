@@ -10,9 +10,14 @@
     "preview": "vite preview",
     "dev:mobile": "vite --config vite.mobile.config.ts",
     "build:mobile": "tsc --project mobile-preview/tsconfig.json && vite build --config vite.mobile.config.ts",
-    "preview:mobile": "vite preview --config vite.mobile.config.ts"
+    "preview:mobile": "vite preview --config vite.mobile.config.ts",
+    "build:native": "tsc --project mobile-preview/tsconfig.json && vite build --config vite.mobile.config.ts --mode native",
+    "sync:android": "npm run build:native && cap sync android"
   },
   "dependencies": {
+    "@capacitor/app": "8.1.2",
+    "@capacitor/core": "8.6.3",
+    "@capacitor/keyboard": "8.0.6",
     "@vitejs/plugin-react": "^4.3.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
@@ -20,6 +25,8 @@
     "vite": "^6.0.0"
   },
   "devDependencies": {
+    "@capacitor/android": "8.6.3",
+    "@capacitor/cli": "8.6.3",
     "@playwright/test": "^1.65.0",
     "@tauri-apps/cli": "2.12.4",
     "@types/react": "^19.3.0",

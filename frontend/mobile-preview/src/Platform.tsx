@@ -2,6 +2,7 @@ import { useState } from "react";
 import mark from "../media/brand-mark.png";
 import { clouds, individuals, type Individual } from "./demo";
 import { type Navigation } from "./navigation";
+import { nativeBuild } from "./runtime";
 import { Avatar, DemoTag, Empty, Icon, IconButton, PageHeader, Segments } from "./ui";
 
 export function SeedArt({ compact = false }: { compact?: boolean }) {
@@ -40,7 +41,7 @@ export function Home({ nav }: { nav: Navigation }) {
       <h1 tabIndex={-1}>一颗种子，<br /><em>一整个世界。</em></h1>
       <p>在 Soulseed 遇见数字个体。<br />每个个体都有自己的时间、经历与故事。</p>
       <a className="mp-button lm-enter" {...nav.link("library")}>进入 Soulseed <span aria-hidden="true">↗</span></a>
-      <p className="lm-caption lm-enter-hint">Touch to begin · 轻触开启</p>
+      <p className="lm-caption lm-enter-hint">{nativeBuild ? "离线演示 · 轻触开启" : "Touch to begin · 轻触开启"}</p>
     </div>
   </div>;
 }
@@ -141,7 +142,7 @@ export function Settings({ nav, reduceMotion, toggleMotion }: {
     <PageHeader nav={nav} title="设置" subtitle="Soulseed 平台" />
     <div className="mp-page-stack mp-settings">
       <section className="mp-settings-brand">
-        <img src={mark} alt="" /><div><h2>Soulseed</h2><p>移动体验版</p></div>
+        <img src={mark} alt="" /><div><h2>Soulseed</h2><p>{nativeBuild ? "离线演示" : "移动体验版"}</p></div>
       </section>
       <section aria-labelledby="mp-preferences">
         <h2 className="mp-section-label" id="mp-preferences">体验偏好</h2>
@@ -156,11 +157,15 @@ export function Settings({ nav, reduceMotion, toggleMotion }: {
       <section aria-labelledby="mp-data">
         <h2 className="mp-section-label" id="mp-data">预览与数据</h2>
         <div className="mp-group">
+          {nativeBuild && <button type="button" className="mp-row" onClick={() => nav.openSheet("core-connection")}>
+            <span className="mp-row-icon"><Icon name="link" /></span>
+            <span><strong>连接 Soulseed Core</strong><small>使用服务端角色资料与经历</small></span><Icon name="next" size={17} />
+          </button>}
           <button type="button" className="mp-row" onClick={() => nav.openSheet("about")}>
             <span className="mp-row-icon"><Icon name="shield" /></span><span><strong>关于移动体验</strong><small>查看存储与演示说明</small></span><Icon name="next" size={17} />
           </button>
           <button type="button" className="mp-row" onClick={() => nav.openSheet("reset")}>
-            <span className="mp-row-icon"><Icon name="retry" /></span><span><strong>重置体验数据</strong><small>恢复本浏览器的示例会话和状态</small></span><Icon name="next" size={17} />
+            <span className="mp-row-icon"><Icon name="retry" /></span><span><strong>重置体验数据</strong><small>恢复{nativeBuild ? "此设备" : "本浏览器"}的示例会话和状态</small></span><Icon name="next" size={17} />
           </button>
         </div>
       </section>

@@ -7,6 +7,19 @@ import { defineConfig, type Plugin } from "vite";
 
 const root = fileURLToPath(new URL("./mobile-preview", import.meta.url));
 const output = fileURLToPath(new URL("./dist-mobile", import.meta.url));
+const nativeOutput = fileURLToPath(new URL("./dist-native", import.meta.url));
+
+function nativeDocument(): Plugin {
+  return {
+    name: "soulseed-native-document",
+    transformIndexHtml(html) {
+      return html.replace('<link rel="manifest" href="./manifest.webmanifest" />', "")
+        .replace("<title>Soulseed · 移动体验</title>", "<title>Soulseed</title>")
+        .replace("<meta charset=\"UTF-8\" />", `<meta charset="UTF-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'" />`);
+    },
+  };
+}
 
 function offlinePreview(): Plugin {
   return {
@@ -27,12 +40,15 @@ function offlinePreview(): Plugin {
   };
 }
 
-export default defineConfig({
-  root,
-  base: "/mobile-preview/",
-  appType: "mpa",
-  plugins: [react(), offlinePreview()],
-  build: { outDir: output, emptyOutDir: true },
-  server: { host: "127.0.0.1", port: 5180, strictPort: true },
-  preview: { host: "127.0.0.1", port: 4180, strictPort: true },
+export default defineConfig(({ mode }) => {
+  const native = mode === "native";
+  return {
+    root,
+    base: native ? "/" : "/mobile-preview/",
+    appType: "mpa",
+    plugins: [react(), native ? nativeDocument() : offlinePreview()],
+    build: { outDir: native ? nativeOutput : output, emptyOutDir: true },
+    server: { host: "127.0.0.1", port: 5180, strictPort: true },
+    preview: { host: "127.0.0.1", port: 4180, strictPort: true },
+  };
 });

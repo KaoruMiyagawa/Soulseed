@@ -5,6 +5,7 @@ import { type Moment } from "./momentSamples";
 import { measureSurface, morphSurface, motionAllowed } from "./morph";
 import { type EvidenceSelection, type Navigation } from "./navigation";
 import { demoUrl, formatRecordTime, realMode, type MomentRecord } from "./realMoments";
+import { nativeBuild } from "./runtime";
 import { Back, DemoTag, Empty, Icon, IconButton } from "./ui";
 
 export type OpenMoment = (id: string, source: HTMLButtonElement) => void;
@@ -35,8 +36,9 @@ export function MomentCard({ moment, open, variant = "landscape", saved = false 
   </button>;
 }
 
-export function Moments({ nav, individual, moments, saved, open, status = "ready", refresh }: {
+export function Moments({ nav, individual, moments, saved, open, status = "ready", refresh, connected = false }: {
   nav: Navigation; individual: Individual; moments: readonly Moment[]; saved: readonly string[]; open: OpenMoment;
+  connected?: boolean;
   status?: "ready" | "loading" | "unauthorized" | "unavailable"; refresh?: () => void;
 }) {
   const [favorites, setFavorites] = useState(false);
@@ -44,12 +46,12 @@ export function Moments({ nav, individual, moments, saved, open, status = "ready
   return <div className="mp-content lm-moments">
     <header className="lm-moments-bar">
       <Back nav={nav} /><span className="lm-caption">Soulseed / Life</span>
-      <DemoTag>{realMode ? "真实记录 · 仅本机" : "演示 · 非真实记录"}</DemoTag>
+      <DemoTag>{connected ? "真实记录 · 服务端" : realMode ? "真实记录 · 仅本机" : "演示 · 非真实记录"}</DemoTag>
     </header>
     <h1 tabIndex={-1}>生活的<em>痕迹</em><br />会慢慢发光。</h1>
     <p className="lm-moments-deck">{individual.name}在自己世界里度过的一些时刻。</p>
     <div className="lm-section-label lm-moments-label">
-      <h2>{favorites ? "收藏的瞬间" : realMode ? "已记录的经历" : "她的今日章节"}</h2>
+      <h2>{favorites ? "收藏的瞬间" : realMode || connected ? "已记录的经历" : "她的今日章节"}</h2>
       <div className="lm-record-controls">
         {refresh && <button type="button" className="mp-link" disabled={status === "loading"} onClick={refresh}>刷新记录</button>}
         <button type="button" className="mp-link" data-moments-filter disabled={!moments.length}
@@ -65,7 +67,7 @@ export function Moments({ nav, individual, moments, saved, open, status = "ready
       {status === "unauthorized" && <Empty icon="shield" title="本地授权不可用">请从电脑终端重新启动真实记录预览。</Empty>}
       {status === "unavailable" && <Empty icon="book" title="暂时无法读取经历">请刷新记录后重试。</Empty>}
       {status === "ready" && !items.length && <Empty icon="book" title={favorites ? "还没有收藏的瞬间"
-        : realMode ? "还没有留下可以回顾的经历。" : "这里还没有经历"} />}
+        : realMode || connected ? "还没有留下可以回顾的经历。" : "这里还没有经历"} />}
     </div>
     {realMode && <a className="mp-link lm-demo-link" href={demoUrl}>打开独立演示预览</a>}
   </div>;
@@ -214,7 +216,7 @@ export function MomentDialog({ id, moments, origin, screen, saved, reduceMotion,
           <div className="lm-section-label"><span>●　{moment.record ? "真实记录" : "示例故事 · 非真实记录"}</span><small>{index + 1} / {moments.length}</small></div>
           {moment.record ? <RecordDetails key={moment.id} record={moment.record} openEvidence={openEvidence} /> : <>
             <details className="lm-story-info" ref={info} tabIndex={-1}>
-              <summary>关于这段经历</summary><p>这是预置的演示故事。收藏记录存于当前浏览器。</p>
+              <summary>关于这段经历</summary><p>这是预置的演示故事。收藏记录保存在{nativeBuild ? "此设备" : "当前浏览器"}。</p>
             </details>
             {moment.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
             <blockquote>{moment.note}</blockquote>
