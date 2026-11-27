@@ -13,4 +13,6 @@ desktop-build/
 frontend/src-tauri/target/
 frontend/src-tauri/gen/
 frontend/dist-desktop/
+frontend/dist-mobile/
+frontend/dist-native/
 

@@ -10,6 +10,7 @@ import { useNavigation } from "./navigation";
 import { Create, Home, Library, Profile, Settings, useLibraryState } from "./Platform";
 import { Space } from "./Space";
 import { demoUrl, formatRecordTime, realMode, useRealBookmarks, useRealMoments } from "./realMoments";
+import { nativeBuild } from "./runtime";
 import { usePreviewStore } from "./store";
 import { BottomNav, Empty, Notice, Sheet } from "./ui";
 import "./mobile.css";
@@ -32,10 +33,12 @@ function useVisualViewport() {
     adjust();
     viewport.addEventListener("resize", adjust);
     viewport.addEventListener("scroll", adjust);
+    window.addEventListener("resize", adjust);
     return () => {
       cancelAnimationFrame(frame);
       viewport.removeEventListener("resize", adjust);
       viewport.removeEventListener("scroll", adjust);
+      window.removeEventListener("resize", adjust);
     };
   }, []);
 }
@@ -82,6 +85,24 @@ function App() {
     }
   });
   const { route, sheet } = nav;
+  const systemBack = useRef<() => boolean>(() => false);
+  systemBack.current = () => {
+    if (route === "home" && !sheet) return false;
+    nav.back();
+    return true;
+  };
+  useEffect(() => {
+    if (!nativeBuild) return;
+    let mounted = true;
+    let disconnect: (() => void) | undefined;
+    void import("./native").then(({ connectNativeShell }) => {
+      if (mounted) disconnect = connectNativeShell(() => systemBack.current());
+    });
+    return () => {
+      mounted = false;
+      disconnect?.();
+    };
+  }, []);
   const previousRoute = useRef(route);
   const conversation = data.conversations.find(({ id }) => id === data.active) ?? data.conversations[0];
 
@@ -196,11 +217,13 @@ function App() {
   if (sheet === "explore-state") detail = { title: "探索状态", body: <ExploreStatus state={data.explore} toggle={toggleExplore} retry={retryExplore} /> };
   if (sheet === "about") detail = { title: "关于移动体验", body: <>
     <p className="mp-detail-text">大肥鱼使用正式形象。会话内容、生活记录和研究条目来自本地演示，Lumen 与 Mira 是概念档案。</p>
-    <p className="mp-detail-text">输入的内容和操作状态保存在当前浏览器。这个体验版独立运行，无需连接账户或模型。</p>
-    <p className="mp-caption">在 HTTPS 地址打开时，可通过浏览器菜单将 Soulseed 添加到主屏幕。</p>
+    <p className="mp-detail-text">输入的内容和操作状态保存在{nativeBuild ? "此设备" : "当前浏览器"}。这个体验版独立运行，无需连接账户或模型。</p>
+    {nativeBuild
+      ? <p className="mp-caption">当前为离线演示，真实服务与跨设备同步尚未接入。</p>
+      : <p className="mp-caption">在 HTTPS 地址打开时，可通过浏览器菜单将 Soulseed 添加到主屏幕。</p>}
   </> };
   if (sheet === "reset") detail = { title: "重置体验数据？", body: <>
-    <p className="mp-detail-text">将清除本浏览器中新增的消息、会话和预览设置，并恢复示例数据。</p>
+    <p className="mp-detail-text">将清除{nativeBuild ? "此设备" : "本浏览器"}中新增的消息、会话和预览设置，并恢复示例数据。</p>
     <button className="mp-button mp-danger" type="button" onClick={() => { reset(); nav.back(); }}>重置本地体验</button>
     <button className="mp-button mp-secondary" type="button" onClick={nav.back}>取消</button>
   </> };
@@ -228,7 +251,7 @@ function App() {
   const realScreen = route === "room" || route === "moments";
   return <div className={`mp-viewport mp-route-${route}`}>
     <div className="mp-app" {...nav.edgeSwipe}>
-      {storageUnavailable && <Notice error>浏览器存储不可用，本次操作将在关闭页面后清除。</Notice>}
+      {storageUnavailable && <Notice error>{nativeBuild ? "设备" : "浏览器"}存储不可用，本次操作将在关闭{nativeBuild ? "应用" : "页面"}后清除。</Notice>}
       {recovered && !storageUnavailable && route === "settings" && <Notice>旧体验数据无法读取，已恢复示例数据。</Notice>}
       <main className={`mp-screen ${immersive ? "mp-immersive" : ""} ${living ? "lm-screen" : ""}`} ref={view} key={route}>
         {!realMode || realScreen ? screens[route] : <section className="mp-content mp-missing">
@@ -250,7 +273,7 @@ function App() {
 }
 
 createRoot(document.getElementById("root")!).render(<App />);
-if (!realMode && import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {
+if (!nativeBuild && !realMode && import.meta.env.PROD && isSecureContext && "serviceWorker" in navigator) {
   void navigator.serviceWorker.register(import.meta.env.BASE_URL + "sw.js").catch((error: unknown) => {
     console.warn("Soulseed 移动体验的离线缓存暂不可用。", error);
   });

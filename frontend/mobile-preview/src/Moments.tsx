@@ -5,6 +5,7 @@ import { type Moment } from "./momentSamples";
 import { measureSurface, morphSurface, motionAllowed } from "./morph";
 import { type EvidenceSelection, type Navigation } from "./navigation";
 import { demoUrl, formatRecordTime, realMode, type MomentRecord } from "./realMoments";
+import { nativeBuild } from "./runtime";
 import { Back, DemoTag, Empty, Icon, IconButton } from "./ui";
 
 export type OpenMoment = (id: string, source: HTMLButtonElement) => void;
@@ -214,7 +215,7 @@ export function MomentDialog({ id, moments, origin, screen, saved, reduceMotion,
           <div className="lm-section-label"><span>●　{moment.record ? "真实记录" : "示例故事 · 非真实记录"}</span><small>{index + 1} / {moments.length}</small></div>
           {moment.record ? <RecordDetails key={moment.id} record={moment.record} openEvidence={openEvidence} /> : <>
             <details className="lm-story-info" ref={info} tabIndex={-1}>
-              <summary>关于这段经历</summary><p>这是预置的演示故事。收藏记录存于当前浏览器。</p>
+              <summary>关于这段经历</summary><p>这是预置的演示故事。收藏记录保存在{nativeBuild ? "此设备" : "当前浏览器"}。</p>
             </details>
             {moment.paragraphs.map((paragraph) => <p key={paragraph}>{paragraph}</p>)}
             <blockquote>{moment.note}</blockquote>

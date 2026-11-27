@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { exploreLimit, initialConversations, initialExplore, plans, type Conversation, type ExploreState, type Message, type PlanStatus } from "./demo";
+import { demoStorageKey } from "./runtime";
 
 type PreviewState = {
   conversations: Conversation[];
@@ -10,7 +11,6 @@ type PreviewState = {
   savedMoments: string[];
 };
 
-const storageKey = "soulseed.mobile-preview.v1";
 const initial: PreviewState = {
   conversations: initialConversations, active: initialConversations[0].id,
   planStates: {}, explore: initialExplore, reduceMotion: false, savedMoments: [],
@@ -49,7 +49,7 @@ function isPreviewState(value: unknown): value is StoredPreviewState {
 
 function load() {
   try {
-    const raw = localStorage.getItem(storageKey);
+    const raw = localStorage.getItem(demoStorageKey);
     if (raw === null) return { data: initial, recovered: false };
     const data: unknown = JSON.parse(raw);
     if (isPreviewState(data)) return { data: { ...data, savedMoments: data.savedMoments ?? [] }, recovered: false };
@@ -66,7 +66,7 @@ export function usePreviewStore() {
 
   useEffect(() => {
     try {
-      localStorage.setItem(storageKey, JSON.stringify(data));
+      localStorage.setItem(demoStorageKey, JSON.stringify(data));
       setStorageUnavailable(false);
     } catch {
       setStorageUnavailable(true);

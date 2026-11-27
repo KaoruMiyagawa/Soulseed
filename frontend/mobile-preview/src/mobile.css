@@ -559,7 +559,7 @@ button.mp-row:active { background: #edf1fa; }
   background: #fafdff;
   border-top: 1px solid #dfe6f6;
 }
-[data-keyboard="true"] .mp-composer { padding-bottom: 8px; }
+[data-keyboard="true"] .mp-composer, [data-native-keyboard="true"] .mp-composer { padding-bottom: 8px; }
 .mp-compose-field {
   display: flex;
   flex: 1;
