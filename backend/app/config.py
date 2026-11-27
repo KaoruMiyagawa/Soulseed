@@ -190,6 +190,22 @@ class Settings(BaseSettings):
 
 @lru_cache
 def get_settings() -> Settings:
+    core_path = os.environ.get("SOULSEED_CORE_RUNTIME_DATABASE")
+    if core_path:
+        # The server entry point validates and selects its own initialized volume.
+        # Ignore desktop credentials, dotenv and feature flags for model-backed jobs.
+        return Settings(
+            environment="production", database_path=core_path, host="127.0.0.1",
+            model_api_key=None, local_pairing_secret=None, model_enabled=False,
+            model_trust_env=False, chat_async_mock_enabled=False, chat_async_real_enabled=False,
+            model_budget_strict_enabled=False, chat_operator_secret=None,
+            life_background_enabled=os.environ.get("SOULSEED_CORE_LIFE_BACKGROUND") == "true",
+            contact_enabled=False, contact_model_generation_enabled=False, contact_background_enabled=False,
+            exploration_enabled=False, autonomous_intent_shadow_enabled=False,
+            autonomous_contact_generation_enabled=False, autonomous_contact_handoff_enabled=False,
+            allow_protected_database_access=False, migration_backup_path=None, migration_confirmation=None,
+            _env_file=None,
+        )
     # Testing can only be selected by the process environment. It never asks
     # pydantic-settings to read the project .env file.
     environment = os.environ.get("SOULSEED_ENVIRONMENT", "development")

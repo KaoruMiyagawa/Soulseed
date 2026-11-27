@@ -1,0 +1,175 @@
+"""Private HTTPS entrance for the existing Soulseed service and database."""
+
+import argparse
+import http.client
+import json
+import os
+from pathlib import Path
+import socket
+import sqlite3
+import ssl
+import sys
+from urllib.parse import urlsplit
+
+import uvicorn
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+
+from .core_state import authenticate, connect, core_path, initialize, issue, owned_character, revoke, snapshot, verify_core
+from .moments import MomentsReader, moments_router
+from .persona import load_persona_profile
+
+ANDROID_ORIGIN = "https://localhost"
+
+
+def https_origin(value: str) -> str:
+    parsed = urlsplit(value)
+    if (parsed.scheme != "https" or not parsed.hostname or parsed.username is not None
+            or parsed.path not in {"", "/"} or parsed.query or parsed.fragment
+            or any(ord(char) <= 32 for char in value)):
+        raise ValueError("Set the HTTPS origin including its port, with no path or credentials")
+    _ = parsed.port
+    return "https://" + parsed.netloc.lower()
+
+
+def create_server(path: Path, origin: str, *, lifespan=None) -> FastAPI:
+    origin = https_origin(origin)
+    host = urlsplit(origin).netloc
+    app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
+    app.add_middleware(CORSMiddleware, allow_origins=[ANDROID_ORIGIN],
+                       allow_methods=["GET"], allow_headers=["Authorization"], max_age=300)
+
+    @app.middleware("http")
+    async def enforce_transport(request: Request, call_next):
+        if (request.url.scheme != "https" or request.headers.get("host", "").lower() != host
+                or request.headers.get("origin") not in {None, ANDROID_ORIGIN}):
+            response = JSONResponse({"detail": "不允许的来源或传输方式"}, status_code=403)
+        else:
+            response = await call_next(request)
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        return response
+
+    @app.exception_handler(sqlite3.Error)
+    async def unavailable(_request: Request, _error: sqlite3.Error):
+        return JSONResponse({"detail": "服务数据暂时无法读取"}, status_code=503)
+
+    def principal(request: Request) -> dict:
+        scheme, _, token = request.headers.get("authorization", "").partition(" ")
+        session = authenticate(path, token) if scheme.lower() == "bearer" else None
+        if not session:
+            raise HTTPException(401, "服务端读取授权无效或已过期", headers={"WWW-Authenticate": "Bearer"})
+        request.state.principal = session
+        return session
+
+    @app.get("/healthz")
+    def health() -> dict:
+        verify_core(path)
+        return {"status": "ok"}
+
+    @app.get("/api/auth/session")
+    def session(user: dict = Depends(principal)) -> dict:
+        return user
+
+    @app.get("/api/characters/{character_id}/profile")
+    def profile(character_id: str, user: dict = Depends(principal)) -> dict:
+        if character_id != user["character_id"]:
+            raise HTTPException(403, "当前授权无权访问该角色")
+        with connect(path) as db:
+            row = owned_character(db, user["user_id"], character_id)
+            if not row:
+                raise HTTPException(403, "当前授权无权访问该角色")
+            name = (load_persona_profile().splitlines()[0].removeprefix("# ").removesuffix("人格资料")
+                    if character_id == "big_fish" else character_id)
+            return {"character_id": character_id, "name": name, "created_at": row["created_at"],
+                    "current_activity": row["current_activity"], "updated_at": row["updated_at"]}
+
+    app.include_router(moments_router(MomentsReader(path)), dependencies=[Depends(principal)])
+    return app
+
+
+def serve(args, path: Path) -> None:
+    verify_core(path, integrity=True)
+    origin = https_origin(args.origin)
+    os.environ["SOULSEED_CORE_RUNTIME_DATABASE"] = str(path)
+    from .main import lifespan
+
+    config = uvicorn.Config(create_server(path, origin, lifespan=lifespan), host=args.host, port=args.port,
+                            ssl_certfile=args.cert, ssl_keyfile=args.key, ssl_version=ssl.PROTOCOL_TLS_SERVER,
+                            proxy_headers=False, access_log=False, ws="none", limit_concurrency=64,
+                            timeout_graceful_shutdown=15)
+    config.load()
+    config.ssl.minimum_version = ssl.TLSVersion.TLSv1_2
+    uvicorn.Server(config).run()
+
+
+def healthcheck(args) -> None:
+    origin = urlsplit(https_origin(args.origin))
+    context = ssl.create_default_context(cafile=args.ca or None)
+    with socket.create_connection(("127.0.0.1", args.port), timeout=3) as connection:
+        with context.wrap_socket(connection, server_hostname=origin.hostname) as tls:
+            tls.sendall(f"GET /healthz HTTP/1.1\r\nHost: {origin.netloc}\r\nConnection: close\r\n\r\n".encode("ascii"))
+            response = http.client.HTTPResponse(tls)
+            response.begin()
+            if response.status != 200 or json.loads(response.read(256)) != {"status": "ok"}:
+                raise RuntimeError("Core readiness check failed")
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data-dir", default=os.getenv("SOULSEED_CORE_DATA_DIR", "/data"))
+    commands = parser.add_subparsers(dest="command", required=True)
+
+    init = commands.add_parser("init")
+    init.add_argument("--owner", required=True)
+    grant = commands.add_parser("grant")
+    grant.add_argument("--owner", required=True)
+    grant.add_argument("--character", default="big_fish")
+    grant.add_argument("--label", required=True)
+    grant.add_argument("--hours", type=int, default=24)
+    commands.add_parser("revoke").add_argument("--grant", required=True)
+    commands.add_parser("backup").add_argument("file", type=Path)
+    commands.add_parser("restore").add_argument("file", type=Path)
+
+    server = commands.add_parser("serve")
+    health = commands.add_parser("healthcheck")
+    for command in (server, health):
+        command.add_argument("--origin", default=os.getenv("SOULSEED_CORE_ORIGIN"),
+                             required=not os.getenv("SOULSEED_CORE_ORIGIN"))
+        command.add_argument("--port", type=int, default=os.getenv("SOULSEED_CORE_PORT", "8443"))
+    server.add_argument("--host", default=os.getenv("SOULSEED_CORE_HOST", "127.0.0.1"))
+    server.add_argument("--cert", default=os.getenv("SOULSEED_CORE_TLS_CERT"),
+                        required=not os.getenv("SOULSEED_CORE_TLS_CERT"))
+    server.add_argument("--key", default=os.getenv("SOULSEED_CORE_TLS_KEY"),
+                        required=not os.getenv("SOULSEED_CORE_TLS_KEY"))
+    health.add_argument("--ca", default=os.getenv("SOULSEED_CORE_TLS_CA"))
+    args = parser.parse_args()
+
+    try:
+        if args.command == "healthcheck":
+            healthcheck(args)
+            return
+        path = core_path(args.data_dir)
+        if args.command == "init":
+            initialize(path, args.owner)
+        elif args.command == "restore":
+            snapshot(args.file.resolve(strict=True), path, restoring=True)
+        else:
+            verify_core(path)
+            if args.command == "serve":
+                serve(args, path)
+            elif args.command == "grant":
+                print(json.dumps(issue(path, args.owner, args.character, args.label, args.hours)))
+            elif args.command == "revoke":
+                if not revoke(path, args.grant):
+                    raise ValueError("Grant not found")
+            elif args.command == "backup":
+                snapshot(path, args.file.absolute())
+    except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
+        sys.exit(f"Core {args.command}: {exc}")
+
+
+if __name__ == "__main__":
+    main()
