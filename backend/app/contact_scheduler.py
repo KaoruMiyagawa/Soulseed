@@ -5,14 +5,19 @@ from __future__ import annotations
 import asyncio
 import logging
 from datetime import timedelta
-
-from .contact import ContactService
+from typing import Protocol
 
 logger = logging.getLogger(__name__)
 
 
+class ScheduledContact(Protocol):
+    enabled: bool
+
+    async def tick(self) -> object: ...
+
+
 class ContactScheduler:
-    def __init__(self, service: ContactService, *, interval: timedelta = timedelta(hours=1)):
+    def __init__(self, service: ScheduledContact, *, interval: timedelta = timedelta(hours=1)):
         if interval < timedelta(minutes=30):
             raise ValueError("主动联系检查间隔不能短于 30 分钟")
         self.service = service

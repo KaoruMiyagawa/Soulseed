@@ -1,6 +1,8 @@
 """HTTPS account, owned-character and asynchronous chat entry point."""
 
+import asyncio
 from contextlib import asynccontextmanager
+from datetime import timedelta
 from pathlib import Path
 import sqlite3
 from urllib.parse import urlsplit
@@ -12,6 +14,8 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import core_accounts, core_roles
+from .contact_scheduler import ContactScheduler
+from .core_contacts import ContactPreferences, CoreContacts
 from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
 from .moments import MomentsReader, moments_router
@@ -26,13 +30,15 @@ class Login(BaseModel):
     device: str = Field(min_length=1, max_length=64)
 
 
-def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAPI:
+def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_enabled: bool = False) -> FastAPI:
     host = urlsplit(https_origin(origin)).netloc
+    contacts = CoreContacts(core.life_repository, enabled=contact_enabled)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         with connect(path) as db:
             db.execute("SELECT 1 FROM core_role_seeds LIMIT 1")
+            db.execute("SELECT 1 FROM core_contact_notices LIMIT 1")
         async with core.lifespan(app, standalone_accounts=True):
             worker = None
             if mock:
@@ -41,9 +47,15 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
             app.state.chat_worker = worker
             if worker:
                 worker.start()
+            stop = asyncio.Event()
+            scheduled = (asyncio.create_task(ContactScheduler(contacts, interval=timedelta(minutes=30)).run_forever(stop))
+                         if contacts.enabled else None)
             try:
                 yield
             finally:
+                if scheduled:
+                    stop.set()
+                    await scheduled
                 if worker:
                     await worker.drain()
 
@@ -119,6 +131,22 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
             raise HTTPException(404, "设备会话不存在")
         return {"revoked": True}
 
+    @app.get("/api/account/contact/inbox")
+    def contact_inbox(account: dict = Depends(principal)):
+        return contacts.inbox(account)
+
+    @app.get("/api/account/contact/notices/{message_id}")
+    def open_notice(message_id: str, account: dict = Depends(principal)):
+        return contacts.open(account, message_id)
+
+    @app.post("/api/account/contact/notices/{message_id}/claim")
+    def claim_notice(message_id: str, account: dict = Depends(principal)):
+        return contacts.claim(account, message_id)
+
+    @app.post("/api/account/contact/notices/{message_id}/read")
+    def read_notice(message_id: str, account: dict = Depends(principal)):
+        return contacts.read(account, message_id)
+
     @app.get("/api/characters")
     def roles(account: dict = Depends(principal)):
         return core_roles.list_roles(path, account["user_id"])
@@ -132,6 +160,14 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
     @role.get("/profile")
     def profile(character_id: str, request: Request):
         return core_roles.profile(path, request.state.principal["user_id"], character_id, core.life_repository)
+
+    @role.get("/contact/preferences")
+    def get_contact_preferences(character_id: str):
+        return contacts.preferences(character_id)
+
+    @role.post("/contact/preferences")
+    def save_contact_preferences(character_id: str, body: ContactPreferences):
+        return contacts.set_preferences(character_id, body)
 
     role.add_api_route("/conversations", core.list_conversations, methods=["GET"])
     role.add_api_route("/conversations", core.create_conversation, methods=["POST"], status_code=201)

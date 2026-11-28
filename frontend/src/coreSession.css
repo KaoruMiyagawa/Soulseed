@@ -47,3 +47,17 @@
 .core-mobile .composer textarea { width: 100%; border: 1px solid #a8b7d0; border-radius: 10px; padding: 8px; }
 .core-mobile .composer-footer { display: flex; justify-content: space-between; align-items: center; }
 .core-mobile .composer-footer button { min-height: 44px; padding: 6px 14px; background: #385b93; color: white; border-radius: 10px; }
+
+.core-inbox-panel, .core-contact-settings { display: grid; gap: 12px; }
+.core-inbox-panel p, .core-contact-settings p { margin: 0; }
+.core-inbox-panel > .core-button { justify-self: start; }
+.core-inbox-item { display: grid; gap: 7px; min-height: 70px; padding: 13px 15px; text-align: left;
+  border: 1px solid #ced8e9; border-radius: 13px; background: #f7f9ff; color: #243959; font: inherit; }
+.core-inbox-item span:first-child { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.core-inbox-item small, .core-contact-settings small { color: #526785; }
+.core-contact-settings label { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.core-contact-settings fieldset { display: flex; gap: 10px; flex-wrap: wrap; border: 1px solid #ced8e9; border-radius: 13px; }
+.core-contact-settings input[type="checkbox"] { width: 19px; height: 19px; accent-color: #385b93; }
+.core-contact-settings select, .core-contact-settings input[type="time"] { min-height: 40px; padding: 5px; border: 1px solid #b8c5dc;
+  border-radius: 8px; background: #fff; color: #243959; }
+.core-contact-entry { display: inline-flex; min-height: 44px; align-items: center; font: inherit; }

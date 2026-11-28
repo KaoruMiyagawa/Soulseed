@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type ReactNode } from "react";
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { ChatAvatar } from "./ChatAvatar";
 import { ApiError } from "./apiRequest";
 import { ChatTranscript, type SendMotion } from "./ChatTranscript";
@@ -41,11 +41,12 @@ export function ChatEmpty({ hasConversation, characterName }: { hasConversation:
     <p>{hasConversation ? "写下此刻想分享的事。" : `创建一个会话，开始与${characterName ?? "大肥鱼"}交流。`}</p></div>;
 }
 
-export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady, characterName, characterPortrait }: {
+export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady, characterName, characterPortrait, openedNotice }: {
   api: string; user: string; character: string; conversation: string; request: ChatRequest;
   children?: ReactNode; extraCount: number; error: string; isDelivered: (id: string) => boolean; markRead: (id: string) => void;
   characterName?: string; characterPortrait?: string;
   desktopModelReady?: boolean;
+  openedNotice?: { id: string; read: () => void };
 }) {
   const chat = useAsyncChat(api, user, character, conversation, request, desktopModelReady !== undefined);
   const [input, setInput] = useState("");
@@ -58,6 +59,20 @@ export function AsyncChat({ api, user, character, conversation, request, childre
   const composing = useRef(false);
   const enqueuing = useRef(false);
   const draft = useRef("");
+  const lastOpened = useRef("");
+  const visibleNotice = chat.messages.some((message) => message.id === openedNotice?.id);
+  useEffect(() => {
+    if (!openedNotice || !visibleNotice) return;
+    const read = () => {
+      if (!document.hidden && lastOpened.current !== openedNotice.id) {
+        lastOpened.current = openedNotice.id;
+        openedNotice.read();
+      }
+    };
+    read();
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [openedNotice, visibleNotice]);
   const unresolved = chat.messages.some(message =>
     message.role_status === "waiting" || message.role_status === "processing" || message.role_status === "unknown");
   const syncAvailable = !characterName && chat.loaded && !chat.accepting && !unresolved && chat.pending.length === 0;

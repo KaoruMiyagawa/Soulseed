@@ -59,7 +59,7 @@ export function useLibraryState() {
 }
 
 export function Library({ nav, state, server }: { nav: Navigation; state: ReturnType<typeof useLibraryState>;
-  server?: { entries?: Individual[]; error?: string; retry: () => void } }) {
+  server?: { entries?: Individual[]; error?: string; retry: () => void; unread?: number } }) {
   const { filter, setFilter, search, setSearch, query, setQuery } = state;
   const filtered = (server ? server.entries ?? [] : individuals).filter((individual) => (server || filter === "all" || filter === individual.kind)
     && `${individual.name} ${individual.english} ${individual.traits}`.toLowerCase().includes(query.trim().toLowerCase()));
@@ -75,6 +75,9 @@ export function Library({ nav, state, server }: { nav: Navigation; state: Return
       <p>有些生命，正等着你走近。<br />每一个个体，都有自己的生活。</p>
     </div>
     <div className="mp-page-stack lm-encounters">
+      {server && <button className="mp-link core-contact-entry" type="button" onClick={() => nav.openSheet("core-inbox")}>
+        陪伴消息{server.unread ? `（${server.unread}）` : ""}
+      </button>}
       {search && <label className="mp-search"><Icon name="search" size={19} />
         <input autoFocus type="search" aria-label="搜索姓名或个性" placeholder="搜索姓名或个性" value={query}
           onChange={(event) => setQuery(event.target.value)} />

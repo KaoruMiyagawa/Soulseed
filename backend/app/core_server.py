@@ -102,10 +102,10 @@ def serve(args, path: Path) -> None:
 
     if args.unified:
         from .core_unified import make_unified
-        app = make_unified(path, origin, core, mock=args.isolated_mock)
+        app = make_unified(path, origin, core, mock=args.isolated_mock, contact_enabled=args.contact)
     else:
-        if args.isolated_mock:
-            raise ValueError("Isolated mock requires the unified account server")
+        if args.isolated_mock or args.contact:
+            raise ValueError("Isolated mock and Core contact require the unified account server")
         app = create_server(path, origin, lifespan=core.lifespan)
     config = uvicorn.Config(app, host=args.host, port=args.port,
                             ssl_certfile=args.cert, ssl_keyfile=args.key, ssl_version=ssl.PROTOCOL_TLS_SERVER,
@@ -178,6 +178,7 @@ def main() -> None:
     server = commands.add_parser("serve")
     server.add_argument("--unified", action="store_true", default=os.getenv("SOULSEED_CORE_UNIFIED") == "true")
     server.add_argument("--isolated-mock", action="store_true", default=os.getenv("SOULSEED_CORE_ISOLATED_MOCK") == "true")
+    server.add_argument("--contact", action="store_true", default=os.getenv("SOULSEED_CORE_CONTACT_ENABLED") == "true")
     health = commands.add_parser("healthcheck")
     for command in (server, health):
         command.add_argument("--origin", default=os.getenv("SOULSEED_CORE_ORIGIN"),

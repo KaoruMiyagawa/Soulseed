@@ -4,6 +4,7 @@ import { AsyncChat } from "./AsyncChat";
 import type {} from "./desktopApi";
 import type { Feed } from "./momentsData";
 import { seedArt, type CoreRole } from "./roleSeed";
+import { readContactNotice, type ContactNotice } from "./CoreContact";
 import "./coreSession.css";
 
 export type CoreProfile = CoreRole & {
@@ -63,7 +64,7 @@ async function connect(address: string, user: string, password: string, device: 
   }
   const bridge = window.__TAURI__?.core;
   let transport: typeof fetch | undefined;
-  if (bridge && ["https://127.0.0.1:19443", "https://127.0.0.1:19445"].includes(url.origin)
+  if (bridge && ["https://127.0.0.1:19443", "https://127.0.0.1:19445", "https://127.0.0.1:19446"].includes(url.origin)
       && await bridge.invoke<boolean>("core_qa_enabled", {}).catch(() => false)) {
     transport = async (input, init) => {
       init?.signal?.throwIfAborted();
@@ -167,11 +168,15 @@ function CoreDevices({ connection, onLogout }: { connection: CoreAccount; onLogo
 }
 
 type Conversation = { id: string; title: string };
-export function CoreConversations({ connection }: { connection: CoreConnection }) {
+export function CoreConversations({ connection, notice, onRead }: {
+  connection: CoreConnection; notice?: ContactNotice; onRead?: () => void;
+}) {
   const [items, setItems] = useState<Conversation[]>([]);
   const [active, setActive] = useState("");
   const [error, setError] = useState("");
   const creating = useRef(false);
+  const target = notice?.character_id === connection.profile.character_id ? notice : undefined;
+  useEffect(() => { if (target) setActive(target.conversation_id); }, [target]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
@@ -214,9 +219,12 @@ export function CoreConversations({ connection }: { connection: CoreConnection }
     </header>
     <p className="core-banner">{connection.mode === "isolated_mock" ? "隔离模型替身 · 仅用于跨端验收" : "服务端对话 · 模型回复未启用"}</p>
     {error && <p className="core-banner" role="alert">{error}</p>}
-    {active ? <AsyncChat key={active}
+    {active && items.some(({ id }) => id === active) ? <AsyncChat key={active}
       api={connection.origin} user={connection.user} character={role.character_id}
       conversation={active} request={connection.roleRequest} characterName={role.name} characterPortrait={seedArt(role).portrait}
+      openedNotice={target && target.conversation_id === active && !target.read_at ? { id: target.id, read: () => {
+        void readContactNotice(connection, target.id).then(onRead).catch((reason: Error) => setError(reason.message));
+      } } : undefined}
       extraCount={0} error="" isDelivered={() => false} markRead={() => {}} />
       : <p className="core-banner">创建会话后，可在其他已登录设备继续。</p>}
   </div>;

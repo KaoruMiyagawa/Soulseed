@@ -6,10 +6,21 @@ import json
 from datetime import UTC, datetime, timedelta
 from typing import Callable, Protocol
 from uuid import uuid4
+from zoneinfo import ZoneInfo
 
 from .life import LifeRepository, _iso
 
 UNSET = object()
+
+
+def contact_allowed(prefs, zone: ZoneInfo, now: datetime) -> bool:
+    local = now.astimezone(zone)
+    minute = local.hour * 60 + local.minute
+    start, end = prefs["quiet_start_minute"], prefs["quiet_end_minute"]
+    quiet = False if start == end else start <= minute < end if start < end else minute >= start or minute < end
+    return bool(prefs["allowed"] and not quiet
+                and (not prefs["busy_until"] or prefs["busy_until"] <= _iso(now))
+                and (not prefs["pause_until"] or prefs["pause_until"] <= _iso(now)))
 
 
 class ContactGenerator(Protocol):
@@ -149,11 +160,13 @@ class AdapterContactGenerator:
 
 class ContactService:
     def __init__(self, repository: LifeRepository, *, generator: ContactGenerator | None = None,
-                 enabled: bool = True, clock: Callable[[], datetime] | None = None):
+                 enabled: bool = True, clock: Callable[[], datetime] | None = None,
+                 conversation_only: bool = False):
         self.repository = repository
         self.generator = generator or SafeContactGenerator()
         self.enabled = enabled
         self.clock = clock or (lambda: datetime.now(UTC))
+        self.conversation_only = conversation_only
 
     def _current(self, now: datetime | None = None) -> datetime:
         return now if now is not None else self.clock()
@@ -346,7 +359,7 @@ class ContactService:
             db.execute("UPDATE contact_intents SET status = 'dismissed', generation_token = NULL, lease_expires_at = NULL WHERE character_id = ? AND expires_at <= ? AND status IN ('pending', 'deferred', 'generating', 'ready')", (character_id, at))
             db.execute("UPDATE life_share_intents SET delivery_channel=NULL WHERE character_id=? AND status='pending' AND delivery_channel='contact' AND id IN (SELECT share_intent_id FROM contact_intents WHERE character_id=? AND status='dismissed' AND share_intent_id IS NOT NULL)", (character_id, character_id))
             # Ready cards must be acknowledged before preparing another contact.
-            if db.execute("SELECT 1 FROM proactive_messages m JOIN contact_intents i ON i.id = m.intent_id WHERE i.ownership_verified = 1 AND i.character_id = ? AND i.status = 'ready' AND m.status = 'ready' LIMIT 1", (character_id,)).fetchone():
+            if db.execute("SELECT 1 FROM proactive_messages m JOIN contact_intents i ON i.id = m.intent_id WHERE i.ownership_verified = 1 AND i.character_id = ? AND (? = 0 OR i.source IN ('smalltalk', 'conversation_followup')) AND i.status = 'ready' AND m.status = 'ready' LIMIT 1", (character_id, self.conversation_only)).fetchone():
                 return None
             user = db.execute("SELECT m.created_at FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.role = 'user' AND c.character_id = ? ORDER BY m.created_at DESC, m.id DESC LIMIT 1", (character_id,)).fetchone()
             if not user:
@@ -356,7 +369,7 @@ class ContactService:
                 return None
             last_message = db.execute("SELECT m.delivered_at, m.created_at FROM proactive_messages m JOIN contact_intents i ON i.id = m.intent_id WHERE i.ownership_verified = 1 AND i.character_id = ? ORDER BY m.created_at DESC LIMIT 1", (character_id,)).fetchone()
             unanswered = bool(last_message and last_message["delivered_at"] and user[0] <= last_message["delivered_at"])
-            candidates = db.execute("SELECT * FROM contact_intents WHERE ownership_verified = 1 AND character_id = ? AND ((status IN ('pending', 'deferred') AND (retry_after IS NULL OR retry_after <= ?)) OR (status = 'generating' AND lease_expires_at <= ?)) AND expires_at > ? ORDER BY CASE importance WHEN 'important' THEN 0 ELSE 1 END, created_at, id LIMIT 10", (character_id, at, at, at)).fetchall()
+            candidates = db.execute("SELECT * FROM contact_intents WHERE ownership_verified = 1 AND character_id = ? AND (? = 0 OR source IN ('smalltalk', 'conversation_followup')) AND ((status IN ('pending', 'deferred') AND (retry_after IS NULL OR retry_after <= ?)) OR (status = 'generating' AND lease_expires_at <= ?)) AND expires_at > ? ORDER BY CASE importance WHEN 'important' THEN 0 ELSE 1 END, created_at, id LIMIT 10", (character_id, self.conversation_only, at, at, at)).fetchall()
             chosen, attempt = None, 0
             for row in candidates:
                 if row["source"] == "life_share" and isinstance(self.generator, SafeContactGenerator):
@@ -382,6 +395,8 @@ class ContactService:
                 chosen = row
                 break
             if chosen is None:
+                if self.conversation_only:
+                    return None
                 # Important intentions may produce one gentle reminder after 24 hours without a reply.
                 reminder = db.execute("SELECT i.* FROM contact_intents i JOIN proactive_messages m ON m.intent_id = i.id AND m.attempt_no = 0 WHERE i.ownership_verified = 1 AND i.character_id = ? AND i.importance = 'important' AND i.status = 'delivered' AND m.delivered_at <= ? AND i.expires_at > ? AND NOT EXISTS (SELECT 1 FROM proactive_messages r WHERE r.intent_id = i.id AND r.attempt_no = 1) ORDER BY m.delivered_at LIMIT 1", (character_id, _iso(now - timedelta(hours=24)), at)).fetchone()
                 if reminder and unanswered and (not last_message or now.astimezone(UTC) - datetime.fromisoformat(last_message["created_at"]) >= timedelta(hours=12)):
@@ -398,7 +413,8 @@ class ContactService:
         current = now or datetime.now(UTC)
         if not self.preferences(character_id, now=current)["allowed"]:
             return None
-        self.sync_shares(character_id, now=current)
+        if not self.conversation_only:
+            self.sync_shares(character_id, now=current)
         self.maybe_create_smalltalk(character_id, now=current)
         claim = self._claim(character_id, current)
         if claim is None:
@@ -441,14 +457,7 @@ class ContactService:
         return [dict(row) for row in rows]
 
     def _allowed_now(self, character_id: str, now: datetime) -> bool:
-        prefs = self.preferences(character_id, now=now)
-        local = now.astimezone(self.repository.timezone(character_id))
-        minute = local.hour * 60 + local.minute
-        start, end = prefs["quiet_start_minute"], prefs["quiet_end_minute"]
-        quiet = False if start == end else start <= minute < end if start < end else minute >= start or minute < end
-        return bool(prefs["allowed"] and not quiet
-                    and (not prefs["busy_until"] or prefs["busy_until"] <= _iso(now))
-                    and (not prefs["pause_until"] or prefs["pause_until"] <= _iso(now)))
+        return contact_allowed(self.preferences(character_id, now=now), self.repository.timezone(character_id), now)
 
     def deliver(self, message_id: str, conversation_id: str, *, character_id: str = "big_fish", now: datetime | None = None) -> dict:
         at = _iso(now)
@@ -480,8 +489,7 @@ class ContactService:
             return dict(db.execute("SELECT * FROM proactive_messages WHERE id = ?", (message_id,)).fetchone())
 
     def mark_read(self, message_id: str, *, character_id: str = "big_fish", now: datetime | None = None) -> dict:
-        with self.repository.database.connection() as db:
-            db.execute("BEGIN IMMEDIATE")
+        with self.repository.database.atomic() as db:
             row = db.execute("SELECT m.* FROM proactive_messages m JOIN contact_intents i ON i.id = m.intent_id WHERE i.ownership_verified = 1 AND m.id = ? AND i.character_id = ?", (message_id, character_id)).fetchone()
             if not row:
                 raise KeyError(message_id)

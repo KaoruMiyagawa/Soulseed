@@ -2,6 +2,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { createRoot } from "react-dom/client";
 import { Chat, Threads } from "./Chat";
 import { CoreBirth, CoreConnectionForm, CoreConversations, CoreProfileFacts, useCoreRole, useCoreRoles, type CoreAccount } from "./coreConnection";
+import { CoreContactSettings, CoreInboxPanel, openContactNotice, useCoreInbox, type ContactNotice } from "../../src/CoreContact";
+import { useCoreNotifications } from "./coreNotifications";
 import { seedArt, traits, type CoreRole } from "../../src/roleSeed";
 import { bigFish, exploreLimit, individuals, lifeEntries, research, type Individual, type Message, type PlanStatus } from "./demo";
 import { Explore, ExploreStatus, Growth, Life, LifeDetail, ResearchDetail } from "./LifeExplore";
@@ -60,6 +62,11 @@ function App() {
   useVisualViewport();
   const { data, setData, reset, recovered, storageUnavailable } = usePreviewStore();
   const [account, setAccount] = useState<CoreAccount | null>(null);
+  const accountRef = useRef(account);
+  accountRef.current = account;
+  const [notice, setNotice] = useState<ContactNotice>();
+  const [nativeNotice, setNativeNotice] = useState<string>();
+  const [contactError, setContactError] = useState("");
   const library = useLibraryState();
   const view = useRef<HTMLElement>(null);
   const libraryScroll = useRef(0);
@@ -85,6 +92,26 @@ function App() {
     }
   });
   const { route, roleId, sheet } = nav;
+  const contacts = useCoreInbox(account);
+  async function openNotice(id: string) {
+    if (!account) return;
+    const next = await openContactNotice(account, id);
+    if (accountRef.current !== account) return;
+    setNotice(next);
+    setContactError("");
+    nav.go("chat", false, next.character_id);
+  }
+  const opener = useRef(openNotice);
+  opener.current = openNotice;
+  const enableNotifications = useCoreNotifications(account, contacts.error ? undefined : contacts.inbox, (id) => {
+    setNativeNotice(id);
+    if (!account) nav.openSheet("core-connection");
+  });
+  useEffect(() => {
+    if (!account || !nativeNotice) return;
+    setNativeNotice(undefined);
+    void opener.current(nativeNotice).catch((reason: Error) => setContactError(reason.message));
+  }, [account, nativeNotice]);
   const roster = useCoreRoles(account, route === "library");
   const selected = useCoreRole(account, roleId);
   const connection = selected.connection;
@@ -206,7 +233,8 @@ function App() {
 
   const screens: Record<typeof route, ReactNode> = {
     home: <Home nav={nav} connected={!!account} />,
-    library: <Library nav={nav} state={library} server={account ? { entries: roster.roles?.map(serviceIndividual), error: roster.error, retry: roster.retry } : undefined} />,
+    library: <Library nav={nav} state={library} server={account ? { entries: roster.roles?.map(serviceIndividual), error: roster.error,
+      retry: roster.retry, unread: contacts.inbox?.unread } : undefined} />,
     create: account ? <div className="mp-content"><PageHeader nav={nav} title="创建数字个体" />
       <CoreBirth account={account} finish={(created) => nav.go("room", true, created.character_id)} cancel={() => nav.go("library", true)} />
     </div> : <Create nav={nav} />,
@@ -217,7 +245,9 @@ function App() {
     chat: connection ? <section className="core-mobile" aria-label="服务端对话">
       <div className="core-chat-bar"><button className="core-button" onClick={() => nav.go("room")}>返回空间</button>
         <strong>{connection.profile.name}</strong></div>
-      <CoreConversations key={connection.profile.character_id} connection={connection} />
+      <CoreConversations key={connection.profile.character_id} connection={connection} notice={notice} onRead={() => {
+        setNotice(undefined); contacts.refresh();
+      }} />
     </section> : <Chat key={conversation.id} nav={nav} individual={individual} conversation={conversation}
       send={send} storageUnavailable={storageUnavailable} reduceMotion={data.reduceMotion} />,
     life: <Life nav={nav} individual={individual} planStates={data.planStates} changePlan={changePlan} />,
@@ -246,10 +276,15 @@ function App() {
   </> : <Profile individual={individual} /> };
   if (nativeBuild && sheet === "core-connection") detail = {
     title: "连接 Soulseed Core",
-    body: <CoreConnectionForm connection={account} onExpired={() => { setAccount(null); nav.go("settings", true); }}
+    body: <CoreConnectionForm connection={account} onExpired={() => { setAccount(null); setNotice(undefined); nav.go("settings", true); }}
       onConnect={(service) => { setAccount(service); nav.go(roleId ? "room" : "library", true); }}
-      onDisconnect={() => { setAccount(null); nav.go("home", true); }} />,
+      onDisconnect={() => { setAccount(null); setNotice(undefined); nav.go("home", true); }} />,
   };
+  if (account && sheet === "core-inbox") detail = { title: "陪伴消息", body: <CoreInboxPanel inbox={contacts.inbox}
+    error={contacts.error} open={openNotice} enableNotifications={enableNotifications} localDevice={nativeBuild} /> };
+  if (connection && sheet === "contact-settings") detail = { title: "陪伴与通知", body:
+    <CoreContactSettings key={connection.profile.character_id} connection={connection}
+      enableNotifications={enableNotifications} onSaved={contacts.refresh} /> };
   if (sheet === "story") detail = {
     title: "我们的故事",
     body: <><p className="mp-caption">共同经历 · 示例记录</p>{lifeEntries.filter((entry) => entry.kind === "shared")
@@ -296,6 +331,7 @@ function App() {
   return <div className={`mp-viewport mp-route-${route}`}>
     <div className="mp-app" {...nav.edgeSwipe}>
       {storageUnavailable && <Notice error>{nativeBuild ? "设备" : "浏览器"}存储不可用，本次操作将在关闭{nativeBuild ? "应用" : "页面"}后清除。</Notice>}
+      {contactError && <Notice error>{contactError}</Notice>}
       {recovered && !storageUnavailable && route === "settings" && <Notice>旧体验数据无法读取，已恢复示例数据。</Notice>}
       <main className={`mp-screen ${immersive ? "mp-immersive" : ""} ${living ? "lm-screen" : ""}`} ref={view} key={`${route}:${roleId ?? ""}`}>
         {showScreen ? screens[route] : <section className="mp-content mp-missing">
@@ -315,7 +351,7 @@ function App() {
         {connection && <a {...nav.link("growth")}>成长</a>}
         {connection && <a {...nav.link("library")}>数字个体</a>}
       </nav></footer> : !immersive && route !== "home" && <BottomNav nav={nav} scope={individualView ? "individual" : "platform"} />}
-      {detail && (!realMode || sheet === "profile" || sheet === "core-connection")
+      {detail && (!realMode || sheet === "profile" || sheet === "core-connection" || sheet === "core-inbox" || sheet === "contact-settings")
         && <Sheet key={sheet} title={detail.title} onClose={nav.back}>{detail.body}</Sheet>}
       <MomentDialog id={momentId} moments={moments} origin={momentOrigin} screen={view} saved={saved}
         evidence={nav.evidence} openEvidence={nav.openEvidence}

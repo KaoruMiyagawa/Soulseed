@@ -32,6 +32,7 @@ export function Space({ nav, individual, moment, saved, open, profile }: {
       </div>
     </header>
     <div className="lm-world-paper">
+      {profile && <button className="mp-link core-contact-entry" type="button" onClick={() => nav.openSheet("contact-settings")}>陪伴与通知</button>}
       {!isReal && <>
         <p className="lm-caption">A moment of her own</p>
         <h2>她正在度过自己的生活。</h2>

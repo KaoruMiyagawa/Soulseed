@@ -42,6 +42,22 @@ def setup_accounts(path: Path) -> None:
             CREATE TABLE IF NOT EXISTS core_login_limits (
                 peer TEXT PRIMARY KEY, attempts INTEGER NOT NULL, expires_at TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS core_contact_preferences (
+                character_id TEXT PRIMARY KEY REFERENCES core_role_profiles(character_id),
+                notifications INTEGER NOT NULL CHECK(notifications IN (0,1)),
+                interval_hours INTEGER NOT NULL CHECK(interval_hours IN (24,48,72))
+            );
+            CREATE TABLE IF NOT EXISTS core_contact_notices (
+                message_id TEXT PRIMARY KEY REFERENCES proactive_messages(id) ON DELETE CASCADE,
+                expires_at TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS core_contact_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                device_id TEXT NOT NULL REFERENCES core_devices(id) ON DELETE CASCADE,
+                message_id TEXT NOT NULL REFERENCES core_contact_notices(message_id) ON DELETE CASCADE,
+                claimed_at TEXT NOT NULL,
+                UNIQUE(device_id, message_id)
+            );
             COMMIT;
         """)
 

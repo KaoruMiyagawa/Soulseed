@@ -19,6 +19,7 @@ services:
       target: production
     environment:
       SOULSEED_CORE_UNIFIED: "true"
+      SOULSEED_CORE_CONTACT_ENABLED: ${SOULSEED_CORE_CONTACT_ENABLED:-false}
       SOULSEED_CORE_ORIGIN: ${SOULSEED_CORE_ORIGIN:?Set the canonical HTTPS origin}
       SOULSEED_CORE_TLS_CERT: /tls/server.crt
       SOULSEED_CORE_TLS_KEY: /tls/server.key

@@ -219,6 +219,7 @@ fn core_qa_target(window: &WebviewWindow) -> Option<(std::path::PathBuf, &'stati
     let (variable, origin) = match window.config().identifier.as_str() {
         "com.soulseed.desktop.m3" => ("SOULSEED_M3_QA_CA", "https://127.0.0.1:19443"),
         "com.soulseed.desktop.m5.qa" => ("SOULSEED_M5_QA_CA", "https://127.0.0.1:19445"),
+        "com.soulseed.desktop.m6.qa" => ("SOULSEED_M6_QA_CA", "https://127.0.0.1:19446"),
         _ => return None,
     };
     std::env::var_os(variable).map(|file| (std::path::PathBuf::from(file), origin))
