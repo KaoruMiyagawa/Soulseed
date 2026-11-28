@@ -101,6 +101,7 @@ class ChatService:
         runtime_features: dict | None = None,
     ):
         self.conversations, self.messages, self.model, self.system_prompt = conversations, messages, model, system_prompt
+        self.persona_resolver = None
         self.memory_service, self.memory_extractor = memory_service, memory_extractor
         self.memory_retriever, self.memory_context_builder = memory_retriever, memory_context_builder
         self.correction_flow = correction_flow
@@ -700,7 +701,8 @@ class ChatService:
 
     def _model_messages(self, user_message: dict, memory_context: str) -> list[dict[str, str]]:
         history = self.messages.history_before(user_message["conversation_id"], user_message["id"])
-        messages = [{"role": "system", "content": self.system_prompt}]
+        prompt = self.persona_resolver(current_character.get()) if self.persona_resolver else self.system_prompt
+        messages = [{"role": "system", "content": prompt}]
         if memory_context:
             messages.append({"role": "system", "content": memory_context})
         messages.extend({"role": item["role"], "content": item["content"]} for item in history)

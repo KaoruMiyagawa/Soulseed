@@ -2,5 +2,5 @@
   "identifier": "main",
   "description": "Soulseed's packaged webview",
   "windows": ["main"],
-  "permissions": ["allow-desktop-request", "allow-open-moment-source"]
+  "permissions": ["allow-desktop-request", "allow-open-moment-source", "allow-core-qa"]
 }

@@ -1,6 +1,7 @@
 """Private HTTPS entrance for the existing Soulseed service and database."""
 
 import argparse
+from getpass import getpass
 import http.client
 import json
 import os
@@ -94,9 +95,16 @@ def serve(args, path: Path) -> None:
     verify_core(path, integrity=True)
     origin = https_origin(args.origin)
     os.environ["SOULSEED_CORE_RUNTIME_DATABASE"] = str(path)
-    from .main import lifespan
+    from . import main as core
 
-    config = uvicorn.Config(create_server(path, origin, lifespan=lifespan), host=args.host, port=args.port,
+    if args.unified:
+        from .core_unified import make_unified
+        app = make_unified(path, origin, core, mock=args.isolated_mock)
+    else:
+        if args.isolated_mock:
+            raise ValueError("Isolated mock requires the unified account server")
+        app = create_server(path, origin, lifespan=core.lifespan)
+    config = uvicorn.Config(app, host=args.host, port=args.port,
                             ssl_certfile=args.cert, ssl_keyfile=args.key, ssl_version=ssl.PROTOCOL_TLS_SERVER,
                             proxy_headers=False, access_log=False, ws="none", limit_concurrency=64,
                             timeout_graceful_shutdown=15)
@@ -132,8 +140,17 @@ def main() -> None:
     commands.add_parser("revoke").add_argument("--grant", required=True)
     commands.add_parser("backup").add_argument("file", type=Path)
     commands.add_parser("restore").add_argument("file", type=Path)
+    commands.add_parser("setup-accounts")
+    account = commands.add_parser("add-account")
+    account.add_argument("--user", required=True)
+    account.add_argument("--role", required=True)
+    account.add_argument("--name", required=True)
+    account.add_argument("--persona-file", type=Path, required=True)
+    account.add_argument("--password-stdin", action="store_true")
 
     server = commands.add_parser("serve")
+    server.add_argument("--unified", action="store_true", default=os.getenv("SOULSEED_CORE_UNIFIED") == "true")
+    server.add_argument("--isolated-mock", action="store_true", default=os.getenv("SOULSEED_CORE_ISOLATED_MOCK") == "true")
     health = commands.add_parser("healthcheck")
     for command in (server, health):
         command.add_argument("--origin", default=os.getenv("SOULSEED_CORE_ORIGIN"),
@@ -167,6 +184,14 @@ def main() -> None:
                     raise ValueError("Grant not found")
             elif args.command == "backup":
                 snapshot(path, args.file.absolute())
+            elif args.command in ("setup-accounts", "add-account"):
+                from . import core_accounts
+                if args.command == "setup-accounts":
+                    core_accounts.setup_accounts(path)
+                else:
+                    password = sys.stdin.readline(258).rstrip("\r\n") if args.password_stdin else getpass("Password: ")
+                    core_accounts.provision(path, args.user, password, args.role, args.name,
+                                            args.persona_file.read_text(encoding="utf-8"))
     except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
         sys.exit(f"Core {args.command}: {exc}")
 

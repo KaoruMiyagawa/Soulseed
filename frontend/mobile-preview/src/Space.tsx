@@ -18,7 +18,7 @@ export function Space({ nav, individual, moment, saved, open, profile }: {
   return <div className={`lm-world mp-tone-${individual.tone}`}>
     <header className="lm-world-hero" data-individual-space={individual.id}>
       <div className="lm-cover" data-morph-image>
-        <img src={individual.room} alt={`${individual.name}在${individual.setting}`} draggable={false} />
+        <img src={individual.room} alt={profile ? "" : `${individual.name}在${individual.setting}`} draggable={false} />
       </div>
       <div className="lm-world-controls">
         <Back nav={nav} />

@@ -285,7 +285,9 @@ class ChatReplyWorker:
         desktop_budget = (type(queue.database) is DesktopDatabase
                           and type(budget_service) is DesktopBudget
                           and budget_service.database is queue.database)
-        if queue.database.environment not in ("testing", "development") and not desktop_budget:
+        core_mock_budget = (getattr(model, "core_mock_strict", False) and budget_service is not None
+                            and budget_service.database is queue.database)
+        if queue.database.environment not in ("testing", "development") and not (desktop_budget or core_mock_budget):
             raise ModelConfigurationError("strict_budget_required_for_live_worker")
         if queue.database.environment == "development" and budget_service is None:
             raise ModelConfigurationError("development_strict_budget_required")

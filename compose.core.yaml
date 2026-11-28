@@ -1,13 +1,15 @@
 services:
   core:
     build: ./backend
-    image: soulseed-core:m2
+    image: soulseed-core:m3
     environment:
       SOULSEED_CORE_ORIGIN: ${SOULSEED_CORE_ORIGIN:?Set the HTTPS service origin}
       SOULSEED_CORE_TLS_CERT: /tls/server.crt
       SOULSEED_CORE_TLS_KEY: /tls/server.key
       SOULSEED_CORE_TLS_CA: ${SOULSEED_CORE_TLS_CA:-}
       SOULSEED_CORE_LIFE_BACKGROUND: ${SOULSEED_CORE_LIFE_BACKGROUND:-false}
+      SOULSEED_CORE_UNIFIED: "true"
+      SOULSEED_CORE_ISOLATED_MOCK: ${SOULSEED_CORE_ISOLATED_MOCK:-false}
     ports:
       - "${SOULSEED_CORE_PRIVATE_BIND:-127.0.0.1}:8443:8443"
     volumes:

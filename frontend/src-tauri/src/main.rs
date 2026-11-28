@@ -212,6 +212,66 @@ struct ApiResponse {
     server_timing: Option<String>,
 }
 
+fn core_qa_ca(window: &WebviewWindow) -> Option<std::path::PathBuf> {
+    if window.label() != "main" || window.config().identifier != "com.soulseed.desktop.m3" {
+        return None;
+    }
+    std::env::var_os("SOULSEED_M3_QA_CA").map(std::path::PathBuf::from)
+}
+
+#[tauri::command]
+fn core_qa_enabled(window: WebviewWindow) -> bool {
+    core_qa_ca(&window).is_some()
+}
+
+#[tauri::command]
+async fn core_qa_request(
+    window: WebviewWindow,
+    address: String,
+    method: String,
+    bearer: Option<String>,
+    body: Option<String>,
+) -> Result<ApiResponse, String> {
+    const ERROR: &str = "无法通过 TLS 连接隔离验收服务。";
+    let ca_path = core_qa_ca(&window).ok_or(ERROR)?;
+    let url = Url::parse(&address).map_err(|_| ERROR)?;
+    if url.origin().ascii_serialization() != "https://127.0.0.1:19443"
+        || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some()
+        || !url.path().starts_with("/api/") || address.len() > 4096
+        || body.as_ref().is_some_and(|value| value.len() > 32768)
+    {
+        return Err(ERROR.into());
+    }
+    let method = match method.as_str() {
+        "GET" => Method::GET,
+        "POST" => Method::POST,
+        "DELETE" => Method::DELETE,
+        _ => return Err(ERROR.into()),
+    };
+    let ca = std::fs::read(ca_path).map_err(|_| ERROR)?;
+    let ca = reqwest::Certificate::from_pem(&ca).map_err(|_| ERROR)?;
+    let client = Client::builder().use_rustls_tls().tls_built_in_root_certs(false)
+        .add_root_certificate(ca).no_proxy().redirect(reqwest::redirect::Policy::none())
+        .timeout(Duration::from_secs(8)).build().map_err(|_| ERROR)?;
+    let mut request = client.request(method, url);
+    if let Some(value) = bearer {
+        request = request.bearer_auth(value.strip_prefix("Bearer ").ok_or(ERROR)?);
+    }
+    if let Some(value) = body {
+        request = request.header("Content-Type", "application/json").body(value);
+    }
+    let response = request.send().await.map_err(|_| ERROR)?;
+    if response.status().is_redirection() {
+        return Err(ERROR.into());
+    }
+    Ok(ApiResponse {
+        status: response.status().as_u16(),
+        body: response.text().await.map_err(|_| ERROR)?,
+        request_id: None,
+        server_timing: None,
+    })
+}
+
 #[tauri::command]
 async fn desktop_request(
     window: WebviewWindow,
@@ -443,7 +503,7 @@ fn main() {
             app.manage(NotificationWatcher(Mutex::new(Some(watcher))));
             Ok(())
         })
-        .invoke_handler(tauri::generate_handler![desktop_request, open_moment_source])
+        .invoke_handler(tauri::generate_handler![desktop_request, open_moment_source, core_qa_enabled, core_qa_request])
         .build(context)
         .expect("could not initialize Soulseed window")
         .run(|app, event| {

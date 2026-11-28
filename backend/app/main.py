@@ -301,7 +301,7 @@ chat = ChatService(
 
 
 @asynccontextmanager
-async def lifespan(application: FastAPI):
+async def lifespan(application: FastAPI, *, standalone_accounts: bool = False):
     global exploration_repository, exploration_agent
     exploration_repository = ExplorationRepository(database, life_repository)
     exploration_agent = _new_exploration_agent(exploration_repository)
@@ -324,13 +324,20 @@ async def lifespan(application: FastAPI):
             # The exclusive desktop instance lock proves the last sync turn exited.
             with database.atomic() as db:
                 db.execute("DELETE FROM chat_legacy_turns")
-        life_repository.ensure_state()
+        if standalone_accounts:
+            for character_id in exploration_characters:
+                with character_scope(character_id):
+                    life_repository.ensure_state(character_id)
+                    LifeShareService(life_repository).reconcile_recent(character_id=character_id)
+        else:
+            life_repository.ensure_state()
         if desktop_contact:
             application.state.contact_settings_changed = asyncio.Event()
             contact_task = asyncio.create_task(
                 desktop_contact.run(stop, application.state.contact_settings_changed), name="desktop-contact",
             )
-        LifeShareService(life_repository).reconcile_recent()
+        if not standalone_accounts:
+            LifeShareService(life_repository).reconcile_recent()
         recovery_clarifications = ClarificationRepository(database)
         recovery_proposals = MemoryProposalService(MemoryProposalRepository(database))
         with database.connection() as db:

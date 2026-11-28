@@ -139,13 +139,21 @@ class OpenAICompatibleAdapter:
         desktop_strict = (type(budget_service) is DesktopBudget and settings.environment == "production"
                           and settings.database_path == budget_service.database.path
                           and budget_transport is None)
-        if strict_budget and not (isolated_strict or development_strict or desktop_strict):
+        core_mock_strict = (
+            settings.environment == "production" and budget_service is not None
+            and settings.database_path == budget_service.database.path == os.getenv("SOULSEED_CORE_RUNTIME_DATABASE")
+            and settings.model_base_url == "http://127.0.0.1:9/v1"
+            and settings.model_name == "soulseed-core-isolated-mock"
+            and type(budget_transport) is httpx.MockTransport
+        )
+        if strict_budget and not (isolated_strict or development_strict or desktop_strict or core_mock_strict):
             raise ModelConfigurationError("strict_budget_environment_mismatch")
         self.settings = settings
         self.client_factory = client_factory
         self.clock = clock or (lambda: datetime.now(UTC))
         self.strict_budget = strict_budget
         self.desktop_strict = desktop_strict
+        self.core_mock_strict = core_mock_strict
         self.budget_service = budget_service
         self.budget_transport = budget_transport
         self.legacy_cutover = legacy_cutover

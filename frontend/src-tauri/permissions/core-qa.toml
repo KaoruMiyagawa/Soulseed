@@ -1,0 +1,4 @@
+[[permission]]
+identifier = "allow-core-qa"
+description = "Allow the M3 development window to verify the isolated HTTPS test server with its explicit CA."
+commands.allow = ["core_qa_enabled", "core_qa_request"]

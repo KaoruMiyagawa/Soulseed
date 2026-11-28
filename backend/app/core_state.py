@@ -139,4 +139,7 @@ def snapshot(source: Path, destination: Path, *, restoring: bool = False) -> Non
             if restoring:
                 # A backup can predate a revocation. Restore records without reactivating old grants.
                 target.execute("DELETE FROM core_read_grants")
+                if target.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_devices'").fetchone():
+                    target.execute("DELETE FROM core_devices")
+                    target.execute("DELETE FROM core_login_limits")
         verify_core(temporary, integrity=True)

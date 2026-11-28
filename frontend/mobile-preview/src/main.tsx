@@ -1,8 +1,8 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Chat, Threads } from "./Chat";
-import { CoreConnectionForm, type CoreConnection } from "./coreConnection";
-import { bigFish, exploreLimit, individuals, lifeEntries, research, type Message, type PlanStatus } from "./demo";
+import { CoreConnectionForm, CoreConversations, type CoreConnection } from "./coreConnection";
+import { bigFish, clouds, exploreLimit, individuals, lifeEntries, research, type Message, type PlanStatus } from "./demo";
 import { Explore, ExploreStatus, Growth, Life, LifeDetail, ResearchDetail } from "./LifeExplore";
 import { MomentDialog, Moments, type OpenMoment } from "./Moments";
 import { sampleMoments, type Moment } from "./momentSamples";
@@ -52,7 +52,8 @@ function App() {
   useVisualViewport();
   const { data, setData, reset, recovered, storageUnavailable } = usePreviewStore();
   const [connection, setConnection] = useState<CoreConnection | null>(null);
-  const individual = connection ? { ...bigFish, name: connection.profile.name } : bigFish;
+  const individual = connection ? { ...bigFish, id: connection.profile.character_id, name: connection.profile.name,
+    room: connection.profile.character_id === "big_fish" ? bigFish.room : clouds } : bigFish;
   const realMode = localRealMode || !!connection;
   const real = useRealMoments(connection ?? undefined);
   const feed = real.state.status === "ready" ? real.state.feed : undefined;
@@ -195,7 +196,11 @@ function App() {
       toggleMotion={() => setData((current) => ({ ...current, reduceMotion: !current.reduceMotion }))} />,
     room: <Space nav={nav} individual={individual} moment={moments[0]} profile={connection?.profile}
       saved={!!moments[0] && saved.includes(moments[0].id)} open={openMoment} />,
-    chat: <Chat key={conversation.id} nav={nav} individual={individual} conversation={conversation}
+    chat: connection ? <section className="core-mobile" aria-label="服务端对话">
+      <div className="core-chat-bar"><button className="core-button" onClick={() => nav.go("room")}>返回空间</button>
+        <strong>{connection.profile.name}</strong></div>
+      <CoreConversations key={connection.profile.character_id} connection={connection} />
+    </section> : <Chat key={conversation.id} nav={nav} individual={individual} conversation={conversation}
       send={send} storageUnavailable={storageUnavailable} reduceMotion={data.reduceMotion} />,
     life: <Life nav={nav} individual={individual} planStates={data.planStates} changePlan={changePlan} />,
     moments: <Moments nav={nav} individual={individual} moments={moments} saved={saved} open={openMoment} connected={!!connection}
@@ -221,7 +226,7 @@ function App() {
   </> : <Profile individual={individual} /> };
   if (nativeBuild && sheet === "core-connection") detail = {
     title: "连接 Soulseed Core",
-    body: <CoreConnectionForm connection={connection}
+    body: <CoreConnectionForm connection={connection} onExpired={() => { setConnection(null); nav.go("settings", true); }}
       onConnect={(service) => { setConnection(service); nav.go("room", true); }}
       onDisconnect={() => { setConnection(null); nav.go("home", true); }} />,
   };
@@ -264,7 +269,7 @@ function App() {
   const individualView = route === "room" || route === "moments" || route === "life" || route === "growth" || route === "explore";
   const living = route === "home" || route === "library" || route === "room" || route === "moments";
   const momentId = sheet?.startsWith("moment:") ? sheet.slice("moment:".length) : null;
-  const realScreen = route === "room" || route === "moments";
+  const realScreen = route === "room" || route === "moments" || (!!connection && route === "chat");
   return <div className={`mp-viewport mp-route-${route}`}>
     <div className="mp-app" {...nav.edgeSwipe}>
       {storageUnavailable && <Notice error>{nativeBuild ? "设备" : "浏览器"}存储不可用，本次操作将在关闭{nativeBuild ? "应用" : "页面"}后清除。</Notice>}
@@ -276,9 +281,10 @@ function App() {
           {!connection && <a className="mp-button mp-secondary" href={demoUrl}>打开独立演示预览</a>}
         </section>}
       </main>
-      {realMode ? <footer className="mp-dock"><nav aria-label="真实经历导航">
+      {realMode && !immersive ? <footer className="mp-dock"><nav aria-label="真实经历导航">
         <a {...nav.link("room")} aria-current={route === "room" ? "page" : undefined}>空间</a>
         <a {...nav.link("moments")} aria-current={route === "moments" ? "page" : undefined}>经历</a>
+        {connection && <a {...nav.link("chat")}>对话</a>}
         {connection && <button className="mp-link" type="button" onClick={() => nav.openSheet("core-connection")}>连接</button>}
       </nav></footer> : !immersive && route !== "home" && <BottomNav nav={nav} scope={individualView ? "individual" : "platform"} />}
       {detail && (!realMode || sheet === "profile" || sheet === "core-connection")

@@ -14,17 +14,18 @@ const statusText: Record<RoleStatus, string> = {
   unknown: "已保存 · 回复结果未知",
 };
 
-function MessageRow({ id, identity, role, content, source, status, statusError, enter, retry, markRead }: {
+function MessageRow({ id, identity, role, content, source, status, statusError, enter, retry, markRead, characterName }: {
   id?: string; identity: string; role: "assistant" | "user" | "system"; content: string; source?: string | null;
   status?: string; statusError?: boolean; enter?: boolean; retry?: () => void; markRead?: () => void;
+  characterName?: string;
 }) {
   return <article className={`message ${role}${enter ? " chat-reply-enter" : ""}`}
     data-chat-key={identity} data-message-id={id} data-reply-to={source ?? undefined}>
-    {role === "assistant" ? <ChatAvatar /> : role === "user" ? <span className="user-avatar" aria-hidden="true">
+    {role === "assistant" ? (characterName ? null : <ChatAvatar />) : role === "user" ? <span className="user-avatar" aria-hidden="true">
       <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M6 20v-2a6 6 0 0 1 12 0v2" /></svg>
     </span> : null}
     <div className="message-body">
-      <label>{role === "user" ? "你" : role === "system" ? "系统消息" : "大肥鱼"}</label>
+      <label>{role === "user" ? "你" : role === "system" ? "系统消息" : characterName ?? "大肥鱼"}</label>
       <p className="chat-bubble">{content}</p>
       {status && <small className="chat-message-status" data-error={statusError || undefined}>
         <span role="status">{status}</span>{retry && <button type="button" onClick={retry}>重试发送</button>}
@@ -34,14 +35,15 @@ function MessageRow({ id, identity, role, content, source, status, statusError, 
   </article>;
 }
 
-export function ChatEmpty({ hasConversation }: { hasConversation: boolean }) {
-  return <div className="chat-empty"><ChatAvatar /><h2>从一句话开始</h2>
-    <p>{hasConversation ? "写下此刻想分享的事。" : "创建一个会话，开始与大肥鱼交流。"}</p></div>;
+export function ChatEmpty({ hasConversation, characterName }: { hasConversation: boolean; characterName?: string }) {
+  return <div className="chat-empty">{!characterName && <ChatAvatar />}<h2>从一句话开始</h2>
+    <p>{hasConversation ? "写下此刻想分享的事。" : `创建一个会话，开始与${characterName ?? "大肥鱼"}交流。`}</p></div>;
 }
 
-export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady }: {
+export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady, characterName }: {
   api: string; user: string; character: string; conversation: string; request: ChatRequest;
-  children: ReactNode; extraCount: number; error: string; isDelivered: (id: string) => boolean; markRead: (id: string) => void;
+  children?: ReactNode; extraCount: number; error: string; isDelivered: (id: string) => boolean; markRead: (id: string) => void;
+  characterName?: string;
   desktopModelReady?: boolean;
 }) {
   const chat = useAsyncChat(api, user, character, conversation, request, desktopModelReady !== undefined);
@@ -57,7 +59,7 @@ export function AsyncChat({ api, user, character, conversation, request, childre
   const draft = useRef("");
   const unresolved = chat.messages.some(message =>
     message.role_status === "waiting" || message.role_status === "processing" || message.role_status === "unknown");
-  const syncAvailable = chat.loaded && !chat.accepting && !unresolved && chat.pending.length === 0;
+  const syncAvailable = !characterName && chat.loaded && !chat.accepting && !unresolved && chat.pending.length === 0;
   const canSend = desktopModelReady !== false && (chat.accepting || syncAvailable && syncMode);
 
   const send = async (event: FormEvent) => {
@@ -111,6 +113,7 @@ export function AsyncChat({ api, user, character, conversation, request, childre
   return <>
     <ChatTranscript conversationId={conversation} messageCount={chat.messages.length + pending.length + extraCount} motion={motion}>
       {[...chat.messages.map(message => <MessageRow key={messageKey(message)} identity={messageKey(message)}
+        characterName={characterName}
         id={message.id} role={message.role} content={message.content} source={message.user_message_id}
         status={message.role_status ? statusText[message.role_status] : undefined}
         statusError={message.role_status === "failed" || message.role_status === "unknown"}
@@ -127,7 +130,7 @@ export function AsyncChat({ api, user, character, conversation, request, childre
           statusError={!!item.failure} retry={item.failure ? () => void chat.retry(item.client_message_id) : undefined} />;
       })]}
       {children}
-      {chat.loaded && !chat.messages.length && !pending.length && !extraCount && <ChatEmpty hasConversation />}
+      {chat.loaded && !chat.messages.length && !pending.length && !extraCount && <ChatEmpty hasConversation characterName={characterName} />}
     </ChatTranscript>
     <div className="chat-compose-area">
       <small className="chat-reply-mode" role="status">{desktopModelReady === false ? "请先在「模型设置」保存你自己的模型配置。"
@@ -139,9 +142,9 @@ export function AsyncChat({ api, user, character, conversation, request, childre
       {syncAvailable && !syncMode && <button className="text-button" type="button" onClick={() => setSyncMode(true)}>使用同步聊天</button>}
       {notices.length > 0 && <div className="error chat-notice" role="alert">{notices.join(" ")}</div>}
       <form className="composer" ref={composer} onSubmit={send}>
-        <label className="chat-sr-only" htmlFor="chat-input">写给大肥鱼的消息</label>
+        <label className="chat-sr-only" htmlFor="chat-input">写给{characterName ?? "大肥鱼"}的消息</label>
         <textarea id="chat-input" ref={textarea} aria-describedby="chat-input-help" rows={2} value={input}
-          maxLength={20000} placeholder="写下你想说的话…" onChange={event => {
+          maxLength={characterName ? 6000 : 20000} placeholder="写下你想说的话…" onChange={event => {
             draft.current = event.target.value;
             setInput(draft.current);
           }}

@@ -13,6 +13,7 @@ import { desktopApi, desktopTransport } from "./desktopApi";
 import { ModelSettings, modelPath, type ModelStatus } from "./ModelSettings";
 import { quotaAllowsStart, quotaMessage, type ExplorationQuota } from "./explorationQuota";
 import { DesktopMoments } from "./DesktopMoments";
+import { DesktopCore } from "./DesktopCore";
 
 type Conversation = { id: string; title: string };
 type Session = { user_id: string; character_id: string };
@@ -508,6 +509,18 @@ function LocalSession() {
 }
 
 const development = !desktop && import.meta.env.VITE_SOULSEED_DEVELOPMENT_MODE === "true";
+function DesktopModes() {
+  const [coreMode, setCoreMode] = useState(false);
+  return <>
+    <nav className="core-mode-switch" aria-label="运行模式">
+      <button type="button" aria-pressed={!coreMode} onClick={() => setCoreMode(false)}>本地模式</button>
+      <button type="button" aria-pressed={coreMode} onClick={() => setCoreMode(true)}>独立服务</button>
+    </nav>
+    <div hidden={coreMode} className="desktop-local"><LocalSession /></div>
+    {coreMode && <DesktopCore />}
+  </>;
+}
 createRoot(document.getElementById("root")!).render(
-  <StrictMode><PageErrorBoundary>{development ? <App userId="local" characterId="big_fish" /> : <LocalSession />}</PageErrorBoundary></StrictMode>,
+  <StrictMode><PageErrorBoundary>{desktop ? <DesktopModes />
+    : development ? <App userId="local" characterId="big_fish" /> : <LocalSession />}</PageErrorBoundary></StrictMode>,
 );
