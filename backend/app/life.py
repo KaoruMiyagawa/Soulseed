@@ -104,8 +104,12 @@ class LifeRepository:
         timestamp = _iso(now)
         with self.database.connection() as db:
             db.execute("INSERT OR IGNORE INTO characters(id, owner_user_id, ownership_status, created_at) VALUES (?, NULL, 'quarantined', ?)", (character_id, timestamp))
-            db.execute("INSERT OR IGNORE INTO life_states(character_id, updated_at, timezone_id) VALUES (?, ?, ?)", (character_id, timestamp, self.default_timezone))
+            self.initialize_state(db, character_id, timestamp)
             return dict(db.execute("SELECT * FROM life_states WHERE character_id = ?", (character_id,)).fetchone())
+
+    def initialize_state(self, db: sqlite3.Connection, character_id: str, timestamp: str) -> None:
+        db.execute("INSERT OR IGNORE INTO life_states(character_id, updated_at, timezone_id) VALUES (?, ?, ?)",
+                   (character_id, timestamp, self.default_timezone))
 
     def set_timezone(self, character_id: str, timezone_id: str, *, now: datetime | None = None) -> dict:
         ZoneInfo(timezone_id)

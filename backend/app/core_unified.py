@@ -11,7 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from . import core_accounts
+from . import core_accounts, core_roles
 from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
 from .moments import MomentsReader, moments_router
@@ -32,7 +32,7 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         with connect(path) as db:
-            db.execute("SELECT 1 FROM core_accounts LIMIT 1")
+            db.execute("SELECT 1 FROM core_role_seeds LIMIT 1")
         async with core.lifespan(app, standalone_accounts=True):
             worker = None
             if mock:
@@ -121,23 +121,17 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
 
     @app.get("/api/characters")
     def roles(account: dict = Depends(principal)):
-        with connect(path) as db:
-            return [dict(row) for row in db.execute("""SELECT c.id AS character_id, p.name
-                       FROM characters c JOIN core_role_profiles p ON c.id=p.character_id
-                       WHERE c.owner_user_id=? AND c.ownership_status='owned' ORDER BY c.created_at,c.id""",
-                       (account["user_id"],))]
+        return core_roles.list_roles(path, account["user_id"])
+
+    @app.post("/api/characters", status_code=201)
+    def create_role(body: core_roles.CreateRole, account: dict = Depends(principal)):
+        return core_roles.create_role(path, account["user_id"], body, core.life_repository)
 
     role = APIRouter(prefix="/api/characters/{character_id}", dependencies=[Depends(scoped)])
 
     @role.get("/profile")
     def profile(character_id: str, request: Request):
-        with connect(path) as db:
-            row = owned_character(db, request.state.principal["user_id"], character_id)
-            identity = db.execute("SELECT name FROM core_role_profiles WHERE character_id=?", (character_id,)).fetchone()
-            if not row or not identity:
-                raise HTTPException(404, "没有可查看的角色资料")
-            return {"character_id": character_id, "name": identity["name"], "created_at": row["created_at"],
-                    "current_activity": row["current_activity"], "updated_at": row["updated_at"]}
+        return core_roles.profile(path, request.state.principal["user_id"], character_id, core.life_repository)
 
     role.add_api_route("/conversations", core.list_conversations, methods=["GET"])
     role.add_api_route("/conversations", core.create_conversation, methods=["POST"], status_code=201)

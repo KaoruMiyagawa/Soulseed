@@ -1,8 +1,9 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { Chat, Threads } from "./Chat";
-import { CoreConnectionForm, CoreConversations, type CoreConnection } from "./coreConnection";
-import { bigFish, clouds, exploreLimit, individuals, lifeEntries, research, type Message, type PlanStatus } from "./demo";
+import { CoreBirth, CoreConnectionForm, CoreConversations, CoreProfileFacts, useCoreRole, useCoreRoles, type CoreAccount } from "./coreConnection";
+import { seedArt, traits, type CoreRole } from "../../src/roleSeed";
+import { bigFish, exploreLimit, individuals, lifeEntries, research, type Individual, type Message, type PlanStatus } from "./demo";
 import { Explore, ExploreStatus, Growth, Life, LifeDetail, ResearchDetail } from "./LifeExplore";
 import { MomentDialog, Moments, type OpenMoment } from "./Moments";
 import { sampleMoments, type Moment } from "./momentSamples";
@@ -13,7 +14,7 @@ import { Space } from "./Space";
 import { demoUrl, formatRecordTime, realMode as localRealMode, useRealBookmarks, useRealMoments } from "./realMoments";
 import { nativeBuild } from "./runtime";
 import { usePreviewStore } from "./store";
-import { BottomNav, Empty, Notice, Sheet } from "./ui";
+import { BottomNav, Empty, Notice, PageHeader, Sheet } from "./ui";
 import "./mobile.css";
 import "./living-moments.css";
 
@@ -45,17 +46,51 @@ function useVisualViewport() {
 }
 
 const demoMoments = sampleMoments[bigFish.id] ?? [];
-const characterCard = `[data-individual-card="${bigFish.id}"]`;
-const characterSpace = `[data-individual-space="${bigFish.id}"]`;
+const characterCard = (id: string) => `[data-individual-card="${CSS.escape(id)}"]`;
+const characterSpace = (id: string) => `[data-individual-space="${CSS.escape(id)}"]`;
+
+function serviceIndividual(role: CoreRole): Extract<Individual, { kind: "available" }> {
+  const art = seedArt(role);
+  return { id: role.character_id, name: role.name, english: role.name, kind: "available", tone: art.tone,
+    traits: role.seed?.traits.map((id) => traits[id]).join(" · ") ?? art.label,
+    cover: art.image, room: art.image, portrait: art.portrait, setting: art.label, description: "", activity: "", greeting: "" };
+}
 
 function App() {
   useVisualViewport();
   const { data, setData, reset, recovered, storageUnavailable } = usePreviewStore();
-  const [connection, setConnection] = useState<CoreConnection | null>(null);
-  const individual = connection ? { ...bigFish, id: connection.profile.character_id, name: connection.profile.name,
-    room: connection.profile.character_id === "big_fish" ? bigFish.room : clouds } : bigFish;
-  const realMode = localRealMode || !!connection;
-  const real = useRealMoments(connection ?? undefined);
+  const [account, setAccount] = useState<CoreAccount | null>(null);
+  const library = useLibraryState();
+  const view = useRef<HTMLElement>(null);
+  const libraryScroll = useRef(0);
+  const pending = useRef<Surface | undefined>(undefined);
+  const morphRole = useRef(bigFish.id);
+  const roomMorph = useRef<ReturnType<typeof morphSurface> | undefined>(undefined);
+  const momentOrigin = useRef<HTMLButtonElement>(null);
+  const nav = useNavigation((from, to) => {
+    if (from.route === to.route && from.roleId === to.roleId) return;
+    roomMorph.current?.();
+    pending.current = undefined;
+    if (from.route === "home" && to.route === "library" && view.current && motionAllowed(data.reduceMotion)) {
+      roomMorph.current = revealLibrary(view.current);
+    }
+    if (from.route === "library") libraryScroll.current = view.current?.scrollTop ?? 0;
+    if (from.route === "library" && to.route === "room") {
+      morphRole.current = to.roleId ?? bigFish.id;
+      pending.current = measureSurface(view.current?.querySelector<HTMLElement>(characterCard(morphRole.current)));
+    }
+    if (from.route === "room" && to.route === "library") {
+      morphRole.current = from.roleId ?? bigFish.id;
+      pending.current = measureSurface(view.current?.querySelector<HTMLElement>(characterSpace(morphRole.current)));
+    }
+  });
+  const { route, roleId, sheet } = nav;
+  const roster = useCoreRoles(account, route === "library");
+  const selected = useCoreRole(account, roleId);
+  const connection = selected.connection;
+  const individual = connection ? serviceIndividual(connection.profile) : bigFish;
+  const realMode = localRealMode || !!account || !!roleId;
+  const real = useRealMoments(connection);
   const feed = real.state.status === "ready" ? real.state.feed : undefined;
   const bookmarks = useRealBookmarks(feed?.bookmark_scope);
   const moments = useMemo<readonly Moment[]>(() => {
@@ -67,28 +102,6 @@ function App() {
     })) ?? [];
   }, [feed, realMode]);
   const saved = realMode ? bookmarks.ids : data.savedMoments;
-  const library = useLibraryState();
-  const view = useRef<HTMLElement>(null);
-  const libraryScroll = useRef(0);
-  const pending = useRef<Surface | undefined>(undefined);
-  const roomMorph = useRef<ReturnType<typeof morphSurface> | undefined>(undefined);
-  const momentOrigin = useRef<HTMLButtonElement>(null);
-  const nav = useNavigation((from, to) => {
-    if (from.route === to.route) return;
-    roomMorph.current?.();
-    pending.current = undefined;
-    if (from.route === "home" && to.route === "library" && view.current && motionAllowed(data.reduceMotion)) {
-      roomMorph.current = revealLibrary(view.current);
-    }
-    if (from.route === "library") libraryScroll.current = view.current?.scrollTop ?? 0;
-    if (from.route === "library" && to.route === "room") {
-      pending.current = measureSurface(view.current?.querySelector<HTMLElement>(characterCard));
-    }
-    if (from.route === "room" && to.route === "library") {
-      pending.current = measureSurface(view.current?.querySelector<HTMLElement>(characterSpace));
-    }
-  });
-  const { route, sheet } = nav;
   const systemBack = useRef<() => boolean>(() => false);
   systemBack.current = () => {
     if (route === "home" && !sheet) return false;
@@ -116,21 +129,22 @@ function App() {
 
   useLayoutEffect(() => {
     if (previousRoute.current === route) return;
+    if (route === "room" && roleId && account && !connection && !selected.error) return;
     const screen = view.current;
     const returning = route === "library" && previousRoute.current === "room";
     if (route === "library" && screen) screen.scrollTop = libraryScroll.current;
-    const focus = returning ? screen?.querySelector<HTMLElement>(characterCard) : undefined;
+    const focus = returning ? screen?.querySelector<HTMLElement>(characterCard(morphRole.current)) : undefined;
     (focus ?? screen?.querySelector<HTMLElement>("h1"))?.focus({ preventScroll: true });
     const start = pending.current;
     pending.current = undefined;
     if (start && screen && motionAllowed(data.reduceMotion)) {
-      const end = measureSurface(screen.querySelector<HTMLElement>(returning ? characterCard : characterSpace));
+      const end = measureSurface(screen.querySelector<HTMLElement>(returning ? characterCard(morphRole.current) : characterSpace(morphRole.current)));
       if (end && start.rect.bottom > 0 && end.rect.bottom > 0) {
         roomMorph.current = morphSurface(start, end, document.body, returning);
       }
     }
     previousRoute.current = route;
-  }, [route, data.reduceMotion]);
+  }, [route, roleId, account, connection, selected.error, data.reduceMotion]);
 
   useLayoutEffect(() => () => roomMorph.current?.(), []);
 
@@ -191,7 +205,11 @@ function App() {
   }
 
   const screens: Record<typeof route, ReactNode> = {
-    home: <Home nav={nav} />, library: <Library nav={nav} state={library} />, create: <Create nav={nav} />,
+    home: <Home nav={nav} connected={!!account} />,
+    library: <Library nav={nav} state={library} server={account ? { entries: roster.roles?.map(serviceIndividual), error: roster.error, retry: roster.retry } : undefined} />,
+    create: account ? <div className="mp-content"><PageHeader nav={nav} title="创建数字个体" />
+      <CoreBirth account={account} finish={(created) => nav.go("room", true, created.character_id)} cancel={() => nav.go("library", true)} />
+    </div> : <Create nav={nav} />,
     settings: <Settings nav={nav} reduceMotion={data.reduceMotion}
       toggleMotion={() => setData((current) => ({ ...current, reduceMotion: !current.reduceMotion }))} />,
     room: <Space nav={nav} individual={individual} moment={moments[0]} profile={connection?.profile}
@@ -205,7 +223,8 @@ function App() {
     life: <Life nav={nav} individual={individual} planStates={data.planStates} changePlan={changePlan} />,
     moments: <Moments nav={nav} individual={individual} moments={moments} saved={saved} open={openMoment} connected={!!connection}
       status={realMode ? real.state.status : "ready"} refresh={realMode ? real.refresh : undefined} />,
-    growth: <Growth nav={nav} individual={individual} />,
+    growth: connection ? <div className="mp-content"><PageHeader nav={nav} title="成长" subtitle={individual.name} />
+      <CoreProfileFacts profile={connection.profile} /></div> : <Growth nav={nav} individual={individual} />,
     explore: <Explore nav={nav} individual={individual} state={data.explore} />,
     missing: <div className="mp-content mp-missing"><h1 tabIndex={-1}>页面不存在</h1>
       <Empty icon="library" title="找不到这个页面">请从首页进入移动体验。</Empty>
@@ -217,7 +236,8 @@ function App() {
   if (sheet === "threads") detail = { title: "会话列表", body: <Threads conversations={data.conversations}
     active={data.active} select={selectThread} create={createThread} /> };
   if (sheet === "profile") detail = { title: individual.name, body: connection ? <>
-    <p className="mp-detail-text">角色资料 · Soulseed Core</p>
+    <div className="mp-profile-cover"><img src={individual.portrait} alt="" /></div>
+    <CoreProfileFacts profile={connection.profile} />
     <dl className="lm-record-meta">
       <dt>角色标识</dt><dd>{connection.profile.character_id}</dd>
       <dt>当前活动</dt><dd>{connection.profile.current_activity ? "已记录活动" : "暂无进行中的活动"}</dd>
@@ -226,9 +246,9 @@ function App() {
   </> : <Profile individual={individual} /> };
   if (nativeBuild && sheet === "core-connection") detail = {
     title: "连接 Soulseed Core",
-    body: <CoreConnectionForm connection={connection} onExpired={() => { setConnection(null); nav.go("settings", true); }}
-      onConnect={(service) => { setConnection(service); nav.go("room", true); }}
-      onDisconnect={() => { setConnection(null); nav.go("home", true); }} />,
+    body: <CoreConnectionForm connection={account} onExpired={() => { setAccount(null); nav.go("settings", true); }}
+      onConnect={(service) => { setAccount(service); nav.go(roleId ? "room" : "library", true); }}
+      onDisconnect={() => { setAccount(null); nav.go("home", true); }} />,
   };
   if (sheet === "story") detail = {
     title: "我们的故事",
@@ -269,23 +289,31 @@ function App() {
   const individualView = route === "room" || route === "moments" || route === "life" || route === "growth" || route === "explore";
   const living = route === "home" || route === "library" || route === "room" || route === "moments";
   const momentId = sheet?.startsWith("moment:") ? sheet.slice("moment:".length) : null;
-  const realScreen = route === "room" || route === "moments" || (!!connection && route === "chat");
+  const roleScreen = individualView || immersive;
+  const localScreen = route === "room" || route === "moments";
+  const coreScreen = !!connection && (localScreen || immersive || route === "growth");
+  const showScreen = roleScreen ? (account || roleId ? coreScreen : !localRealMode || localScreen) : !localRealMode;
   return <div className={`mp-viewport mp-route-${route}`}>
     <div className="mp-app" {...nav.edgeSwipe}>
       {storageUnavailable && <Notice error>{nativeBuild ? "设备" : "浏览器"}存储不可用，本次操作将在关闭{nativeBuild ? "应用" : "页面"}后清除。</Notice>}
       {recovered && !storageUnavailable && route === "settings" && <Notice>旧体验数据无法读取，已恢复示例数据。</Notice>}
-      <main className={`mp-screen ${immersive ? "mp-immersive" : ""} ${living ? "lm-screen" : ""}`} ref={view} key={route}>
-        {!realMode || realScreen ? screens[route] : <section className="mp-content mp-missing">
-          <h1 tabIndex={-1}>{connection ? "真实经历 · 服务端" : "真实经历 · 仅本机"}</h1>
-          <a className="mp-button mp-primary" {...nav.link("moments")}>查看真实经历</a>
-          {!connection && <a className="mp-button mp-secondary" href={demoUrl}>打开独立演示预览</a>}
+      <main className={`mp-screen ${immersive ? "mp-immersive" : ""} ${living ? "lm-screen" : ""}`} ref={view} key={`${route}:${roleId ?? ""}`}>
+        {showScreen ? screens[route] : <section className="mp-content mp-missing">
+          <h1 tabIndex={-1}>{localRealMode ? "真实经历 · 仅本机" : "个人空间"}</h1>
+          {localRealMode ? <><a className="mp-button mp-primary" {...nav.link("moments")}>查看真实经历</a>
+            <a className="mp-button mp-secondary" href={demoUrl}>打开独立演示预览</a></>
+            : !account ? <button className="mp-button mp-primary" onClick={() => nav.openSheet("core-connection")}>连接 Soulseed Core</button>
+            : roleId && !connection ? selected.error ? <p role="alert">{selected.error} <button onClick={selected.retry}>重试</button></p>
+              : <p role="status">正在打开个人空间…</p>
+            : <a className="mp-button mp-primary" {...nav.link("library")}>查看我的数字个体</a>}
         </section>}
       </main>
-      {realMode && !immersive ? <footer className="mp-dock"><nav aria-label="真实经历导航">
+      {(localRealMode || !!connection) && !immersive ? <footer className="mp-dock"><nav aria-label="个人空间导航">
         <a {...nav.link("room")} aria-current={route === "room" ? "page" : undefined}>空间</a>
         <a {...nav.link("moments")} aria-current={route === "moments" ? "page" : undefined}>经历</a>
         {connection && <a {...nav.link("chat")}>对话</a>}
-        {connection && <button className="mp-link" type="button" onClick={() => nav.openSheet("core-connection")}>连接</button>}
+        {connection && <a {...nav.link("growth")}>成长</a>}
+        {connection && <a {...nav.link("library")}>数字个体</a>}
       </nav></footer> : !immersive && route !== "home" && <BottomNav nav={nav} scope={individualView ? "individual" : "platform"} />}
       {detail && (!realMode || sheet === "profile" || sheet === "core-connection")
         && <Sheet key={sheet} title={detail.title} onClose={nav.back}>{detail.body}</Sheet>}

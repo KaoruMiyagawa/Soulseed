@@ -6,7 +6,7 @@ from pathlib import Path
 import httpx
 
 from .chat_reply_worker import ChatReplyWorker, ReplyQueue
-from .core_state import connect
+from .core_roles import persona_for
 from .model_adapter import OpenAICompatibleAdapter
 from .model_budget import ModelBudgetService
 
@@ -30,18 +30,11 @@ def make_mock_worker(path: Path, core) -> ChatReplyWorker:
             f"【{MOCK_LABEL}】我收到这条跨端验收消息了。"}, "finish_reason": "stop"}],
             "usage": {"prompt_tokens": 0, "completion_tokens": 0}})
 
-    def persona(character: str) -> str:
-        with connect(path) as db:
-            row = db.execute("SELECT persona FROM core_role_profiles WHERE character_id=?", (character,)).fetchone()
-        if not row:
-            raise RuntimeError("Role is missing its provisioned persona")
-        return row["persona"]
-
     budget = IsolatedMockBudget(core.database, global_limit=48, source_limits={"chat": 48})
     chat = copy(core.chat)
     chat.model = OpenAICompatibleAdapter(core.settings.model_copy(update={
         "model_enabled": True, "model_api_key": "isolated-mock-only", "model_name": "soulseed-core-isolated-mock",
         "model_base_url": "http://127.0.0.1:9/v1", "model_trust_env": False,
     }), strict_budget=True, budget_service=budget, budget_transport=httpx.MockTransport(completion))
-    chat.persona_resolver = persona
+    chat.persona_resolver = lambda character: persona_for(path, character)
     return ChatReplyWorker(ReplyQueue(core.database, max_messages=100, max_output_tokens=256), chat)

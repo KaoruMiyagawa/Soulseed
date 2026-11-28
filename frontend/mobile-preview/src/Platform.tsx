@@ -24,7 +24,7 @@ function openIndividual(nav: Navigation, individual: Individual) {
   else nav.openSheet(`concept:${individual.id}`);
 }
 
-export function Home({ nav }: { nav: Navigation }) {
+export function Home({ nav, connected }: { nav: Navigation; connected?: boolean }) {
   return <div className="lm-seed-page">
     <header className="lm-seed-header">
       <div className="lm-seed-brand"><img src={mark} alt="" />Soulseed</div>
@@ -41,7 +41,7 @@ export function Home({ nav }: { nav: Navigation }) {
       <h1 tabIndex={-1}>一颗种子，<br /><em>一整个世界。</em></h1>
       <p>在 Soulseed 遇见数字个体。<br />每个个体都有自己的时间、经历与故事。</p>
       <a className="mp-button lm-enter" {...nav.link("library")}>进入 Soulseed <span aria-hidden="true">↗</span></a>
-      <p className="lm-caption lm-enter-hint">{nativeBuild ? "离线演示 · 轻触开启" : "Touch to begin · 轻触开启"}</p>
+      <p className="lm-caption lm-enter-hint">{connected ? "已连接 Soulseed Core" : nativeBuild ? "离线演示 · 轻触开启" : "Touch to begin · 轻触开启"}</p>
     </div>
   </div>;
 }
@@ -58,9 +58,10 @@ export function useLibraryState() {
   return { filter, setFilter, search, setSearch, query, setQuery };
 }
 
-export function Library({ nav, state }: { nav: Navigation; state: ReturnType<typeof useLibraryState> }) {
+export function Library({ nav, state, server }: { nav: Navigation; state: ReturnType<typeof useLibraryState>;
+  server?: { entries?: Individual[]; error?: string; retry: () => void } }) {
   const { filter, setFilter, search, setSearch, query, setQuery } = state;
-  const filtered = individuals.filter((individual) => (filter === "all" || filter === individual.kind)
+  const filtered = (server ? server.entries ?? [] : individuals).filter((individual) => (server || filter === "all" || filter === individual.kind)
     && `${individual.name} ${individual.english} ${individual.traits}`.toLowerCase().includes(query.trim().toLowerCase()));
 
   return <div className="mp-content lm-library">
@@ -79,25 +80,29 @@ export function Library({ nav, state }: { nav: Navigation; state: ReturnType<typ
           onChange={(event) => setQuery(event.target.value)} />
       </label>}
       <div className="lm-section-label"><span>已相遇的数字个体</span><small>Your individuals</small></div>
-      {search && <Segments value={filter} options={[...filters]} onChange={setFilter} label="筛选数字个体" />}
+      {search && !server && <Segments value={filter} options={[...filters]} onChange={setFilter} label="筛选数字个体" />}
+      {server?.error && <p role="alert">{server.error} <button type="button" className="mp-link" onClick={server.retry}>重试</button></p>}
       {filtered.length ? <div className="mp-library-grid">
         {filtered.map((individual) => <button key={individual.id} type="button"
           className={`mp-library-card mp-tone-${individual.tone} ${individual.kind === "available" ? "mp-feature-card lm-film-card" : ""}`}
           data-individual-card={individual.kind === "available" ? individual.id : undefined}
           aria-label={individual.kind === "available" ? `进入${individual.name}的个人空间` : undefined}
-          onClick={() => openIndividual(nav, individual)}>
+          onClick={() => server ? nav.go("room", false, individual.id) : openIndividual(nav, individual)}>
           <span className="lm-cover lm-card-art" data-morph-image><img src={individual.cover} alt="" draggable={false} /></span>
-          <span className="mp-cover-badge">{individual.kind === "available" ? <><i />可体验 · 情景示例</> : "概念演示"}</span>
+          <span className="mp-cover-badge">{server ? <><i />已连接</> : individual.kind === "available" ? <><i />可体验 · 情景示例</> : "概念演示"}</span>
           {individual.kind === "concept" && <span className="mp-cover-motif"><Icon name={individual.motif} size={31} /></span>}
           <span className="mp-card-label">
-            <span><strong data-morph-title>{individual.name}</strong><small>{individual.traits}</small></span>
+            <span>{server && individual.kind === "available" && <img className="mp-role-portrait" src={individual.portrait} alt="" />}
+              <strong data-morph-title>{individual.name}</strong><small>{individual.traits}</small></span>
             <span className="mp-circle-next"><Icon name="next" size={20} /></span>
           </span>
         </button>)}
-      </div> : <Empty icon="search" title="没有匹配的数字个体">试试其他名字或重新筛选。</Empty>}
+      </div> : server && !server.entries ? !server.error && <p role="status">正在读取数字个体…</p>
+        : server && !query.trim() ? <Empty icon="leaf" title="你的世界从这里开始">种下一颗种子，迎接你的第一个数字个体。</Empty>
+        : <Empty icon="search" title="没有匹配的数字个体">试试其他名字或重新筛选。</Empty>}
       <a className="lm-more-worlds" {...nav.link("create")}>
         <span className="mp-row-icon"><Icon name="spark" /></span>
-        <span><strong>更多世界，等待诞生。</strong><small>创建数字个体 · 即将推出</small></span>
+        <span><strong>更多世界，等待诞生。</strong><small>{server ? "创建数字个体" : nativeBuild ? "连接 Core 后创建数字个体" : "创建数字个体 · 即将推出"}</small></span>
       </a>
     </div>
   </div>;
@@ -124,13 +129,14 @@ export function Create({ nav }: { nav: Navigation }) {
     <div className="mp-page-stack">
       <section className="mp-create-hero">
         <SeedArt compact />
-        <div><DemoTag>即将推出</DemoTag><h2>从一颗种子开始</h2><p>为一个数字个体想象性格、兴趣，以及她想生活的世界。</p></div>
+        <div><DemoTag>{nativeBuild ? "连接后创建" : "即将推出"}</DemoTag><h2>从一颗种子开始</h2><p>为一个数字个体选择最初的性格、兴趣和生活空间。</p></div>
       </section>
       <div className="mp-group">
         <div className="mp-row"><span className="mp-row-icon"><Icon name="leaf" /></span><span><strong>个性与兴趣</strong><small>为个体设定初始特质</small></span></div>
         <div className="mp-row"><span className="mp-row-icon"><Icon name="home" /></span><span><strong>她的生活空间</strong><small>给日常故事一个起点</small></span></div>
       </div>
-      <a className="mp-button mp-primary" {...nav.link("library")}>浏览数字个体</a>
+      {nativeBuild ? <button className="mp-button mp-primary" type="button" onClick={() => nav.openSheet("core-connection")}>连接 Soulseed Core</button>
+        : <a className="mp-button mp-primary" {...nav.link("library")}>浏览数字个体</a>}
     </div>
   </div>;
 }

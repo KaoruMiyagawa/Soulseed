@@ -28,6 +28,12 @@ def setup_accounts(path: Path) -> None:
                 character_id TEXT PRIMARY KEY REFERENCES characters(id),
                 name TEXT NOT NULL, persona TEXT NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS core_role_seeds (
+                character_id TEXT PRIMARY KEY REFERENCES core_role_profiles(character_id),
+                owner_user_id TEXT NOT NULL REFERENCES core_accounts(user_id),
+                request_id TEXT NOT NULL, seed_json TEXT NOT NULL,
+                UNIQUE(owner_user_id, request_id)
+            );
             CREATE TABLE IF NOT EXISTS core_devices (
                 id TEXT PRIMARY KEY, token_hash TEXT NOT NULL UNIQUE,
                 user_id TEXT NOT NULL REFERENCES core_accounts(user_id),
@@ -44,10 +50,10 @@ def _password_digest(password: str, salt: bytes) -> bytes:
     return scrypt(password.encode("utf-8"), salt=salt, n=65536, r=8, p=1, maxmem=96 * 1024**2, dklen=32)
 
 
-def provision(path: Path, user: str, password: str, role: str, name: str, persona: str) -> None:
-    if (not IDENTIFIER.fullmatch(user) or user.lower() == "local" or not IDENTIFIER.fullmatch(role)
-            or not 12 <= len(password) <= 256 or not 1 <= len(name.strip()) <= 80
-            or not 1 <= len(persona.strip()) <= 16_000):
+def provision(path: Path, user: str, password: str, role: str = "", name: str = "", persona: str = "") -> None:
+    if (not IDENTIFIER.fullmatch(user) or user.lower() == "local" or not 12 <= len(password) <= 256
+            or (role or name or persona) and (not IDENTIFIER.fullmatch(role) or not 1 <= len(name.strip()) <= 80
+                                              or not 1 <= len(persona.strip()) <= 16_000)):
         raise ValueError("Invalid account, role, password length, or persona")
     salt = secrets.token_bytes(16)
     digest = _password_digest(password, salt)
@@ -56,6 +62,8 @@ def provision(path: Path, user: str, password: str, role: str, name: str, person
         now = datetime.now(UTC).isoformat()
         db.execute("INSERT OR IGNORE INTO users VALUES(?,?)", (user, now))
         db.execute("INSERT INTO core_accounts VALUES(?,?,?)", (user, salt, digest))
+        if not role:
+            return
         known = db.execute("SELECT id FROM characters WHERE id=?", (role,)).fetchone()
         if not known:
             db.execute("INSERT INTO characters VALUES(?,?,'owned',?)", (role, user, now))

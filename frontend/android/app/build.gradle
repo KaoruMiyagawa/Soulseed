@@ -18,8 +18,8 @@ android {
     }
     buildTypes {
         debug {
-            applicationIdSuffix ".m3"
-            versionNameSuffix "-core-m3"
+            applicationIdSuffix ".m5"
+            versionNameSuffix "-core-m5"
         }
         release {
             minifyEnabled false
@@ -30,7 +30,7 @@ android {
     // Local acceptance can supply a debug-only CA and a separate application ID.
     def qaTls = System.getenv("SOULSEED_CORE_ANDROID_QA_TLS")
     if (qaTls) {
-        buildTypes.debug.applicationIdSuffix = ".m3qa"
+        buildTypes.debug.applicationIdSuffix = ".m5qa"
         sourceSets.debug.manifest.srcFile file("${qaTls}/AndroidManifest.xml")
         sourceSets.debug.res.srcDir file("${qaTls}/res")
     }

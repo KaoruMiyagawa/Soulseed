@@ -212,16 +212,21 @@ struct ApiResponse {
     server_timing: Option<String>,
 }
 
-fn core_qa_ca(window: &WebviewWindow) -> Option<std::path::PathBuf> {
-    if window.label() != "main" || window.config().identifier != "com.soulseed.desktop.m3" {
+fn core_qa_target(window: &WebviewWindow) -> Option<(std::path::PathBuf, &'static str)> {
+    if window.label() != "main" {
         return None;
     }
-    std::env::var_os("SOULSEED_M3_QA_CA").map(std::path::PathBuf::from)
+    let (variable, origin) = match window.config().identifier.as_str() {
+        "com.soulseed.desktop.m3" => ("SOULSEED_M3_QA_CA", "https://127.0.0.1:19443"),
+        "com.soulseed.desktop.m5.qa" => ("SOULSEED_M5_QA_CA", "https://127.0.0.1:19445"),
+        _ => return None,
+    };
+    std::env::var_os(variable).map(|file| (std::path::PathBuf::from(file), origin))
 }
 
 #[tauri::command]
 fn core_qa_enabled(window: WebviewWindow) -> bool {
-    core_qa_ca(&window).is_some()
+    core_qa_target(&window).is_some()
 }
 
 #[tauri::command]
@@ -233,9 +238,9 @@ async fn core_qa_request(
     body: Option<String>,
 ) -> Result<ApiResponse, String> {
     const ERROR: &str = "无法通过 TLS 连接隔离验收服务。";
-    let ca_path = core_qa_ca(&window).ok_or(ERROR)?;
+    let (ca_path, origin) = core_qa_target(&window).ok_or(ERROR)?;
     let url = Url::parse(&address).map_err(|_| ERROR)?;
-    if url.origin().ascii_serialization() != "https://127.0.0.1:19443"
+    if url.origin().ascii_serialization() != origin
         || !url.username().is_empty() || url.password().is_some() || url.fragment().is_some()
         || !url.path().starts_with("/api/") || address.len() > 4096
         || body.as_ref().is_some_and(|value| value.len() > 32768)

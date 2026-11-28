@@ -3,23 +3,24 @@ import { createApiRequest } from "./apiRequest";
 import { AsyncChat } from "./AsyncChat";
 import type {} from "./desktopApi";
 import type { Feed } from "./momentsData";
+import { seedArt, type CoreRole } from "./roleSeed";
 import "./coreSession.css";
 
-export type CoreProfile = {
-  character_id: string; name: string; created_at: string;
+export type CoreProfile = CoreRole & {
+  created_at: string;
   current_activity: string | null; updated_at: string | null;
+  growth?: Array<{ activity_name: string; completed_experiences: number }>;
 };
-type Role = Pick<CoreProfile, "character_id" | "name">;
 type Device = { id: string; label: string; expires_at: string; current: boolean };
-type Account = { origin: string; user: string; mode: "isolated_mock" | "off";
-  request: <T>(path: string, options?: RequestInit) => Promise<T>; roles: Role[] };
-export type CoreConnection = Account & {
+export type CoreAccount = { origin: string; user: string; mode: "isolated_mock" | "off";
+  request: <T>(path: string, options?: RequestInit) => Promise<T> };
+export type CoreConnection = CoreAccount & {
   profile: CoreProfile;
-  roleRequest: Account["request"];
+  roleRequest: CoreAccount["request"];
   load: (signal: AbortSignal) => Promise<Feed>;
 };
 
-async function selectRole(account: Account, role: string, signal?: AbortSignal): Promise<CoreConnection> {
+export async function selectRole(account: CoreAccount, role: string, signal?: AbortSignal): Promise<CoreConnection> {
   const path = `/characters/${encodeURIComponent(role)}`;
   const profile = await account.request<CoreProfile>(path + "/profile", { signal });
   if (profile.character_id !== role || typeof profile.name !== "string") throw new Error("角色资料无效。");
@@ -34,8 +35,27 @@ async function selectRole(account: Account, role: string, signal?: AbortSignal):
   };
 }
 
+export function useCoreRole(account: CoreAccount | null, role: string | null) {
+  const [result, setResult] = useState<{ account: CoreAccount; role: string; connection?: CoreConnection; error?: string }>();
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
+    if (!account || !role) return;
+    const controller = new AbortController();
+    void selectRole(account, role, controller.signal).then((connection) => {
+      if (!controller.signal.aborted) setResult({ account, role, connection });
+    }).catch((failure: Error) => {
+      if (!controller.signal.aborted) setResult({ account, role, error: failure.message });
+    });
+    return () => controller.abort();
+  }, [account, role, revision]);
+  const selected = result?.account === account && result?.role === role ? result : undefined;
+  return { connection: selected?.connection, error: selected?.error, retry: () => {
+    setResult(undefined); setRevision((value) => value + 1);
+  } };
+}
+
 async function connect(address: string, user: string, password: string, device: string, signal: AbortSignal,
-  expired: () => void): Promise<CoreConnection> {
+  expired: () => void): Promise<CoreAccount> {
   let url: URL;
   try { url = new URL(address.trim()); } catch { throw new Error("请输入完整的 HTTPS 服务地址。"); }
   if (url.protocol !== "https:" || url.username || url.password || url.search || url.hash || url.pathname !== "/") {
@@ -43,7 +63,7 @@ async function connect(address: string, user: string, password: string, device: 
   }
   const bridge = window.__TAURI__?.core;
   let transport: typeof fetch | undefined;
-  if (bridge && url.origin === "https://127.0.0.1:19443"
+  if (bridge && ["https://127.0.0.1:19443", "https://127.0.0.1:19445"].includes(url.origin)
       && await bridge.invoke<boolean>("core_qa_enabled", {}).catch(() => false)) {
     transport = async (input, init) => {
       init?.signal?.throwIfAborted();
@@ -57,24 +77,21 @@ async function connect(address: string, user: string, password: string, device: 
   }
   const base = createApiRequest(url.origin + "/api", () => {}, undefined, transport);
   const common = { credentials: "omit", cache: "no-store", redirect: "error", referrerPolicy: "no-referrer" } as const;
-  const session = await base<{ user_id: string; token: string; reply_mode: Account["mode"] }>("/account/login", {
+  const session = await base<{ user_id: string; token: string; reply_mode: CoreAccount["mode"] }>("/account/login", {
     ...common, method: "POST", signal, body: JSON.stringify({ user: user.trim(), password, device }),
   });
   const authorized = createApiRequest(url.origin + "/api", expired, undefined, transport);
-  const request: Account["request"] = (path, opts) => {
+  const request: CoreAccount["request"] = (path, opts) => {
     const headers = new Headers(opts?.headers);
     headers.set("Authorization", "Bearer " + session.token);
     if (opts?.body) headers.set("Content-Type", "application/json");
     return authorized(path, { ...opts, ...common, headers });
   };
-  const roles = await request<Role[]>("/characters", { signal });
-  if (!roles.length) throw new Error("此账号尚无已授权的数字个体。");
-  return selectRole({ origin: url.origin, user: session.user_id, mode: session.reply_mode, roles, request },
-    roles[0].character_id, signal);
+  return { origin: url.origin, user: session.user_id, mode: session.reply_mode, request };
 }
 
 export function CoreConnectionForm({ connection, onConnect, onDisconnect, onExpired, device = "Android" }: {
-  connection: CoreConnection | null; onConnect: (connection: CoreConnection) => void;
+  connection: CoreAccount | null; onConnect: (connection: CoreAccount) => void;
   onDisconnect: () => void; onExpired: () => void; device?: string;
 }) {
   const [address, setAddress] = useState("");
@@ -112,15 +129,6 @@ export function CoreConnectionForm({ connection, onConnect, onDisconnect, onExpi
 
   if (connection) return <div className="core-form">
     <p>{connection.user} · {connection.origin}</p>
-    {connection.roles.length > 1 && <label>数字个体
-      <select value={connection.profile.character_id} disabled={busy} onChange={(event) => {
-        const role = event.target.value;
-        void run(async (signal) => {
-          const selected = await selectRole(connection, role, signal);
-          if (!signal.aborted) onConnect(selected);
-        });
-      }}>{connection.roles.map((role) => <option key={role.character_id} value={role.character_id}>{role.name}</option>)}</select>
-    </label>}
     <CoreDevices connection={connection} onLogout={onDisconnect} />
     {error && <p role="alert">{error}</p>}
   </div>;
@@ -136,7 +144,7 @@ export function CoreConnectionForm({ connection, onConnect, onDisconnect, onExpi
   </form>;
 }
 
-function CoreDevices({ connection, onLogout }: { connection: CoreConnection; onLogout: () => void }) {
+function CoreDevices({ connection, onLogout }: { connection: CoreAccount; onLogout: () => void }) {
   const [devices, setDevices] = useState<Device[]>([]);
   const [error, setError] = useState("");
   const refresh = () => connection.request<Device[]>("/account/devices")
@@ -208,7 +216,7 @@ export function CoreConversations({ connection }: { connection: CoreConnection }
     {error && <p className="core-banner" role="alert">{error}</p>}
     {active ? <AsyncChat key={active}
       api={connection.origin} user={connection.user} character={role.character_id}
-      conversation={active} request={connection.roleRequest} characterName={role.name}
+      conversation={active} request={connection.roleRequest} characterName={role.name} characterPortrait={seedArt(role).portrait}
       extraCount={0} error="" isDelivered={() => false} markRead={() => {}} />
       : <p className="core-banner">创建会话后，可在其他已登录设备继续。</p>}
   </div>;

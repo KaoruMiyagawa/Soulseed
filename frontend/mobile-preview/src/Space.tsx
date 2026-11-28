@@ -26,9 +26,9 @@ export function Space({ nav, individual, moment, saved, open, profile }: {
         <IconButton icon="more" label="角色资料" onClick={() => nav.openSheet("profile")} />
       </div>
       <div className="lm-world-title">
-        <p className="lm-caption">Welcome to her world</p>
+        <p className="lm-caption">{profile ? "Soulseed · Personal space" : "Welcome to her world"}</p>
         <h1 tabIndex={-1} data-morph-title aria-label={individual.name}>{isReal ? individual.name : `${individual.name}的今天`}</h1>
-        <p>{profile ? "Soulseed Core · 服务端资料" : isReal ? "数字个体" : `${individual.setting} · ${individual.activity}`}</p>
+        <p>{profile ? individual.setting : isReal ? "数字个体" : `${individual.setting} · ${individual.activity}`}</p>
       </div>
     </header>
     <div className="lm-world-paper">

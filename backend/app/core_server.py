@@ -170,9 +170,9 @@ def main() -> None:
     commands.add_parser("setup-accounts")
     account = commands.add_parser("add-account")
     account.add_argument("--user", required=True)
-    account.add_argument("--role", required=True)
-    account.add_argument("--name", required=True)
-    account.add_argument("--persona-file", type=Path, required=True)
+    account.add_argument("--role", default="")
+    account.add_argument("--name", default="")
+    account.add_argument("--persona-file", type=Path)
     account.add_argument("--password-stdin", action="store_true")
 
     server = commands.add_parser("serve")
@@ -227,8 +227,8 @@ def main() -> None:
                     core_accounts.setup_accounts(path)
                 else:
                     password = sys.stdin.readline(258).rstrip("\r\n") if args.password_stdin else getpass("Password: ")
-                    core_accounts.provision(path, args.user, password, args.role, args.name,
-                                            args.persona_file.read_text(encoding="utf-8"))
+                    persona = args.persona_file.read_text(encoding="utf-8") if args.persona_file else ""
+                    core_accounts.provision(path, args.user, password, args.role, args.name, persona)
     except (OSError, sqlite3.Error, RuntimeError, ValueError) as exc:
         sys.exit(f"Core {args.command}: {exc}")
 

@@ -566,7 +566,7 @@ class ChatService:
                 "role": "system",
                 "content": (
                     "系统已确认本次用户答复对应的长期记忆更新已经成功提交。"
-                    f"当前正式记忆内容为：{applied_content}。请结合大肥鱼人格和上下文自然回应，"
+                    f"当前正式记忆内容为：{applied_content}。请结合当前数字个体的人格和上下文自然回应，"
                     "可以表达已经记住，但不要提及 Proposal、事务、状态码或数据库。"
                 ),
             }
@@ -817,7 +817,7 @@ class ChatService:
         if phase == "response":
             return (
                 "当前阶段是 response：这条用户消息已经关联到一条先前实际保存的澄清问题。"
-                "只依据这条最新 user 消息分类，不得把大肥鱼自己的猜测、旧消息或自己的提问当作用户证据。"
+                "只依据这条最新 user 消息分类，不得把数字个体自己的猜测、旧消息或自己的提问当作用户证据。"
                 "resolution 必须且只能是 explicit_change、original_was_wrong、coexisting、denied、temporary、unclear、off_topic 之一；"
                 "none 在本阶段无效。action 表示这轮回复是否继续追问、暂缓或正常回应；不要把 action 当作用户事实分类。"
                 "resolution 不是 none 时，evidence_excerpt 必须逐字取自当前用户答复；证据不足时选 unclear，不能编造摘录。"

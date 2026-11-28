@@ -16,17 +16,28 @@ export const routes = {
 export type Route = keyof typeof routes;
 type Screen = Route | "missing";
 export type EvidenceSelection = { sourceId: string; claimIndex: number | null };
-type Location = { route: Screen; sheet: string | null; evidence: EvidenceSelection | null };
+type Location = { route: Screen; roleId: string | null; sheet: string | null; evidence: EvidenceSelection | null };
 const parents: Partial<Record<Route, Route>> = {
   library: "home", create: "home", settings: "home", room: "library",
   chat: "room", life: "room", moments: "room", growth: "room", explore: "room",
 };
-const readRoute = (): Route | "missing" =>
-  (Object.keys(routes) as Route[]).find((page) => "#" + routes[page] === location.hash)
-  ?? (location.hash ? "missing" : "home");
+const rolePaths: Partial<Record<Route, string>> = {
+  room: "", chat: "/chat", life: "/life", moments: "/moments", growth: "/growth", explore: "/explore",
+};
+function readPage(): Pick<Location, "route" | "roleId"> {
+  const match = /^#\/core\/space\/([a-zA-Z0-9_-]{1,64})(.*)$/.exec(window.location.hash);
+  const route = (Object.keys(routes) as Route[]).find((page) => match ? rolePaths[page] === match[2]
+    : "#" + routes[page] === window.location.hash) ?? (window.location.hash ? "missing" : "home");
+  return { route, roleId: match?.[1] ?? null };
+}
+
+function routeHash(target: Route, roleId: string | null) {
+  const path = rolePaths[target];
+  return roleId && path !== undefined ? "#/core/space/" + roleId + path : "#" + routes[target];
+}
 
 export function useNavigation(beforeChange?: (from: Location, to: Location) => void) {
-  const [location, setLocation] = useState<Location>(() => ({ route: readRoute(), sheet: null, evidence: null }));
+  const [location, setLocation] = useState<Location>(() => ({ ...readPage(), sheet: null, evidence: null }));
   const currentLocation = useRef(location);
   const listener = useRef(beforeChange);
   listener.current = beforeChange;
@@ -36,7 +47,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
 
   function apply(next: Location) {
     const current = currentLocation.current;
-    if (current.route === next.route && current.sheet === next.sheet
+    if (current.route === next.route && current.roleId === next.roleId && current.sheet === next.sheet
       && current.evidence?.sourceId === next.evidence?.sourceId
       && current.evidence?.claimIndex === next.evidence?.claimIndex) return;
     listener.current?.(current, next);
@@ -54,7 +65,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
       goingBack.current = false;
       const current = history.state?.[key];
       const sheet = current?.sheet ?? null;
-      apply({ route: readRoute(), sheet, evidence: sheet?.startsWith("moment:") ? current?.evidence ?? null : null });
+      apply({ ...readPage(), sheet, evidence: sheet?.startsWith("moment:") ? current?.evidence ?? null : null });
     };
     window.addEventListener("popstate", update);
     window.addEventListener("hashchange", update);
@@ -64,34 +75,35 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
     };
   }, []);
 
-  function go(target: Route, replace = false) {
-    const { route, sheet } = currentLocation.current;
+  function go(target: Route, replace = false, selected = currentLocation.current.roleId) {
+    const { route, roleId, sheet } = currentLocation.current;
+    const nextRole = rolePaths[target] === undefined ? null : selected;
     if (goingBack.current) return;
-    if (route === target && !sheet) return;
+    if (route === target && roleId === nextRole && !sheet) return;
     const current = history.state?.[key];
     const depth = current?.depth ?? 0;
     const state = { [key]: { depth: depth + (replace ? 0 : 1), from: replace ? current?.from : route } };
-    const hash = "#" + routes[target];
+    const hash = routeHash(target, nextRole);
     if (replace || sheet) history.replaceState(state, "", hash);
     else history.pushState(state, "", hash);
-    apply({ route: target, sheet: null, evidence: null });
+    apply({ route: target, roleId: nextRole, sheet: null, evidence: null });
   }
 
   function openSheet(id: string) {
-    const { route, sheet } = currentLocation.current;
+    const { route, roleId, sheet } = currentLocation.current;
     if (goingBack.current || sheet === id) return;
     const current = history.state?.[key];
     const state = { [key]: { depth: current?.depth ?? 0, from: current?.from, sheet: id } };
     if (sheet) history.replaceState(state, "");
     else history.pushState(state, "");
-    apply({ route, sheet: id, evidence: null });
+    apply({ route, roleId, sheet: id, evidence: null });
   }
 
   function openEvidence(selection: EvidenceSelection) {
-    const { route, sheet, evidence } = currentLocation.current;
+    const { route, roleId, sheet, evidence } = currentLocation.current;
     if (goingBack.current || !sheet?.startsWith("moment:") || evidence) return;
     history.pushState({ [key]: { ...history.state?.[key], evidence: selection } }, "");
-    apply({ route, sheet, evidence: selection });
+    apply({ route, roleId, sheet, evidence: selection });
   }
 
   function back() {
@@ -111,7 +123,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
 
   function link(target: Route) {
     return {
-      href: "#" + routes[target],
+      href: routeHash(target, location.roleId),
       onClick: (event: MouseEvent<HTMLAnchorElement>) => {
         if (event.button || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
         event.preventDefault();
@@ -120,7 +132,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
     };
   }
 
-  const { route, sheet, evidence } = location;
+  const { route, roleId, sheet, evidence } = location;
   const edgeSwipe = {
     onPointerDown(event: PointerEvent) {
       if (document.documentElement.dataset.nativeBack) return;
@@ -136,7 +148,7 @@ export function useNavigation(beforeChange?: (from: Location, to: Location) => v
     onPointerCancel() { gesture.current = null; },
   };
 
-  return { route, sheet, evidence, go, back, returnToSpace, link, openSheet, openEvidence, edgeSwipe };
+  return { route, roleId, sheet, evidence, go, back, returnToSpace, link, openSheet, openEvidence, edgeSwipe };
 }
 
 export type Navigation = ReturnType<typeof useNavigation>;

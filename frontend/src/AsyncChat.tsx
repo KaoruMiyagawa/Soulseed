@@ -14,10 +14,10 @@ const statusText: Record<RoleStatus, string> = {
   unknown: "已保存 · 回复结果未知",
 };
 
-function MessageRow({ id, identity, role, content, source, status, statusError, enter, retry, markRead, characterName }: {
+function MessageRow({ id, identity, role, content, source, status, statusError, enter, retry, markRead, characterName, characterPortrait }: {
   id?: string; identity: string; role: "assistant" | "user" | "system"; content: string; source?: string | null;
   status?: string; statusError?: boolean; enter?: boolean; retry?: () => void; markRead?: () => void;
-  characterName?: string;
+  characterName?: string; characterPortrait?: string;
 }) {
   return <article className={`message ${role}${enter ? " chat-reply-enter" : ""}`}
     data-chat-key={identity} data-message-id={id} data-reply-to={source ?? undefined}>
@@ -25,7 +25,8 @@ function MessageRow({ id, identity, role, content, source, status, statusError, 
       <svg viewBox="0 0 24 24"><circle cx="12" cy="8" r="3" /><path d="M6 20v-2a6 6 0 0 1 12 0v2" /></svg>
     </span> : null}
     <div className="message-body">
-      <label>{role === "user" ? "你" : role === "system" ? "系统消息" : characterName ?? "大肥鱼"}</label>
+      <label>{role === "assistant" && characterPortrait && <img className="core-role-avatar" src={characterPortrait} alt="" />}
+        {role === "user" ? "你" : role === "system" ? "系统消息" : characterName ?? "大肥鱼"}</label>
       <p className="chat-bubble">{content}</p>
       {status && <small className="chat-message-status" data-error={statusError || undefined}>
         <span role="status">{status}</span>{retry && <button type="button" onClick={retry}>重试发送</button>}
@@ -40,10 +41,10 @@ export function ChatEmpty({ hasConversation, characterName }: { hasConversation:
     <p>{hasConversation ? "写下此刻想分享的事。" : `创建一个会话，开始与${characterName ?? "大肥鱼"}交流。`}</p></div>;
 }
 
-export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady, characterName }: {
+export function AsyncChat({ api, user, character, conversation, request, children, extraCount, error, isDelivered, markRead, desktopModelReady, characterName, characterPortrait }: {
   api: string; user: string; character: string; conversation: string; request: ChatRequest;
   children?: ReactNode; extraCount: number; error: string; isDelivered: (id: string) => boolean; markRead: (id: string) => void;
-  characterName?: string;
+  characterName?: string; characterPortrait?: string;
   desktopModelReady?: boolean;
 }) {
   const chat = useAsyncChat(api, user, character, conversation, request, desktopModelReady !== undefined);
@@ -113,7 +114,7 @@ export function AsyncChat({ api, user, character, conversation, request, childre
   return <>
     <ChatTranscript conversationId={conversation} messageCount={chat.messages.length + pending.length + extraCount} motion={motion}>
       {[...chat.messages.map(message => <MessageRow key={messageKey(message)} identity={messageKey(message)}
-        characterName={characterName}
+        characterName={characterName} characterPortrait={characterPortrait}
         id={message.id} role={message.role} content={message.content} source={message.user_message_id}
         status={message.role_status ? statusText[message.role_status] : undefined}
         statusError={message.role_status === "failed" || message.role_status === "unknown"}
