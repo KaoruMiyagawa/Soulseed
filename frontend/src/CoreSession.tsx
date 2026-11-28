@@ -44,7 +44,7 @@ async function connect(address: string, user: string, password: string, device: 
   const bridge = window.__TAURI__?.core;
   let transport: typeof fetch | undefined;
   if (bridge && url.origin === "https://127.0.0.1:19443"
-      && await bridge.invoke<boolean>("core_qa_enabled", {})) {
+      && await bridge.invoke<boolean>("core_qa_enabled", {}).catch(() => false)) {
     transport = async (input, init) => {
       init?.signal?.throwIfAborted();
       const result = await bridge.invoke<{ status: number; body: string }>("core_qa_request", {

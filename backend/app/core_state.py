@@ -36,7 +36,7 @@ def connect(path: Path, *, write: bool = False):
             yield db
 
 
-def verify_core(path: Path, *, integrity: bool = False) -> None:
+def verify_core(path: Path, *, integrity: bool = False, production: bool = False) -> None:
     with connect(path) as db:
         instance = db.execute("SELECT id FROM core_instance WHERE singleton=1").fetchone()
         version = db.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
@@ -44,6 +44,10 @@ def verify_core(path: Path, *, integrity: bool = False) -> None:
                 or integrity and (db.execute("PRAGMA quick_check").fetchone()[0] != "ok"
                                   or db.execute("PRAGMA foreign_key_check").fetchone())):
             raise ValueError("Invalid Core volume or incompatible schema version")
+        if production and not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_production_volume'"
+        ).fetchone():
+            raise ValueError("Production requires a volume initialized by the production image")
 
 
 @contextmanager
@@ -60,7 +64,7 @@ def new_database(destination: Path):
         temporary.unlink(missing_ok=True)
 
 
-def initialize(path: Path, owner: str) -> None:
+def initialize(path: Path, owner: str, *, production: bool = False) -> None:
     if not IDENTIFIER.fullmatch(owner) or owner.lower() == "local":
         raise ValueError("Use a server-side owner ID distinct from the desktop identity")
     with new_database(path) as temporary:
@@ -83,9 +87,11 @@ def initialize(path: Path, owner: str) -> None:
                 );
             """)
             db.execute("INSERT INTO core_instance VALUES(1, ?)", (secrets.token_hex(16),))
+            if production:
+                db.execute("CREATE TABLE core_production_volume (id INTEGER PRIMARY KEY CHECK(id=1))")
             db.execute("INSERT INTO users VALUES(?, ?)", (owner, datetime.now(UTC).isoformat()))
             db.execute("UPDATE characters SET owner_user_id=? WHERE id='big_fish' AND owner_user_id='local'", (owner,))
-        verify_core(temporary, integrity=True)
+        verify_core(temporary, integrity=True, production=production)
 
 
 def owned_character(db: sqlite3.Connection, user: str, character: str):
@@ -131,8 +137,8 @@ def authenticate(path: Path, token: str) -> dict | None:
     return dict(row) if row else None
 
 
-def snapshot(source: Path, destination: Path, *, restoring: bool = False) -> None:
-    verify_core(source)
+def snapshot(source: Path, destination: Path, *, restoring: bool = False, production: bool = False) -> None:
+    verify_core(source, production=production)
     with new_database(destination) as temporary:
         with connect(source) as origin, connect(temporary, write=True) as target:
             origin.backup(target)
@@ -142,4 +148,4 @@ def snapshot(source: Path, destination: Path, *, restoring: bool = False) -> Non
                 if target.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='core_devices'").fetchone():
                     target.execute("DELETE FROM core_devices")
                     target.execute("DELETE FROM core_login_limits")
-        verify_core(temporary, integrity=True)
+        verify_core(temporary, integrity=True, production=production)

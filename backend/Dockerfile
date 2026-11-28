@@ -1,4 +1,4 @@
-FROM python:3.12-slim-bookworm
+FROM python:3.12-slim-bookworm AS base
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
@@ -13,10 +13,21 @@ RUN pip install --disable-pip-version-check --no-cache-dir -r requirements-core.
     && useradd --uid 10001 --gid 10001 --no-create-home soulseed \
     && install -o 10001 -g 10001 -m 0700 -d /data /backups
 
-COPY app/ app/
 USER 10001:10001
 EXPOSE 8443
 HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
     CMD ["python", "-m", "app.core_server", "healthcheck"]
 ENTRYPOINT ["python", "-m", "app.core_server"]
 CMD ["serve"]
+
+FROM base AS production-source
+USER root
+COPY app/ app/
+RUN rm app/core_mock.py && touch .core-production
+
+FROM base AS production
+COPY --from=production-source /srv/soulseed/app/ app/
+COPY --from=production-source /srv/soulseed/.core-production .core-production
+
+FROM base AS development
+COPY app/ app/

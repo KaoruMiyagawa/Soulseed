@@ -1,12 +1,10 @@
 """HTTPS account, owned-character and asynchronous chat entry point."""
 
 from contextlib import asynccontextmanager
-from copy import copy
 from pathlib import Path
 import sqlite3
 from urllib.parse import urlsplit
 
-import httpx
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,56 +12,18 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import core_accounts
-from .chat_reply_worker import ChatReplyWorker, ReplyQueue
 from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
-from .model_adapter import OpenAICompatibleAdapter
-from .model_budget import ModelBudgetService
 from .moments import MomentsReader, moments_router
 from .ownership import character_scope
 
 ORIGINS = [ANDROID_ORIGIN, "http://tauri.localhost", "https://tauri.localhost"]
-MOCK_LABEL = "隔离模型替身"
 
 
 class Login(BaseModel):
     user: str = Field(min_length=1, max_length=64, pattern=r"^[a-zA-Z0-9][a-zA-Z0-9_-]*$")
     password: str = Field(min_length=1, max_length=256, repr=False)
     device: str = Field(min_length=1, max_length=64)
-
-
-class IsolatedMockBudget(ModelBudgetService):
-    def _window(self, db, day):
-        # Only this socket-free mock can initialize a new budget window.
-        # Existing windows keep their policy and history gate.
-        db.execute("INSERT OR IGNORE INTO model_budget_windows(day,policy_json,history_ready) VALUES(?,?,1)",
-                   (day, self.policy))
-        return super()._window(db, day)
-
-
-def _mock_worker(path: Path, core) -> ChatReplyWorker:
-    def completion(request: httpx.Request) -> httpx.Response:
-        # MockTransport never opens a socket. The payload still goes through
-        # the existing adapter, strict budget, and reply lease.
-        return httpx.Response(200, json={"choices": [{"message": {"content":
-            f"【{MOCK_LABEL}】我收到这条跨端验收消息了。"}, "finish_reason": "stop"}],
-            "usage": {"prompt_tokens": 0, "completion_tokens": 0}})
-
-    def persona(character: str) -> str:
-        with connect(path) as db:
-            row = db.execute("SELECT persona FROM core_role_profiles WHERE character_id=?", (character,)).fetchone()
-        if not row:
-            raise RuntimeError("Role is missing its provisioned persona")
-        return row["persona"]
-
-    budget = IsolatedMockBudget(core.database, global_limit=48, source_limits={"chat": 48})
-    chat = copy(core.chat)
-    chat.model = OpenAICompatibleAdapter(core.settings.model_copy(update={
-        "model_enabled": True, "model_api_key": "isolated-mock-only", "model_name": "soulseed-core-isolated-mock",
-        "model_base_url": "http://127.0.0.1:9/v1", "model_trust_env": False,
-    }), strict_budget=True, budget_service=budget, budget_transport=httpx.MockTransport(completion))
-    chat.persona_resolver = persona
-    return ChatReplyWorker(ReplyQueue(core.database, max_messages=100, max_output_tokens=256), chat)
 
 
 def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAPI:
@@ -74,7 +34,10 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
         with connect(path) as db:
             db.execute("SELECT 1 FROM core_accounts LIMIT 1")
         async with core.lifespan(app, standalone_accounts=True):
-            worker = _mock_worker(path, core) if mock else None
+            worker = None
+            if mock:
+                from .core_mock import make_mock_worker
+                worker = make_mock_worker(path, core)
             app.state.chat_worker = worker
             if worker:
                 worker.start()
@@ -101,6 +64,7 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False) -> FastAP
             response = await call_next(request)
         response.headers["Cache-Control"] = "no-store"
         response.headers["Strict-Transport-Security"] = "max-age=31536000"
+        response.headers["X-Content-Type-Options"] = "nosniff"
         return response
 
     @app.exception_handler(RequestValidationError)

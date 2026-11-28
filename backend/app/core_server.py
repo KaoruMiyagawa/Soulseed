@@ -6,6 +6,7 @@ import http.client
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import sqlite3
 import ssl
@@ -22,6 +23,8 @@ from .moments import MomentsReader, moments_router
 from .persona import load_persona_profile
 
 ANDROID_ORIGIN = "https://localhost"
+PRODUCTION_IMAGE = (Path(__file__).resolve().parent.parent / ".core-production").is_file()
+DEVELOPMENT_ID = re.compile(r"(?:^|[-_])(qa|test|mock|demo)(?:$|[-_])", re.IGNORECASE)
 
 
 def https_origin(value: str) -> str:
@@ -92,7 +95,7 @@ def create_server(path: Path, origin: str, *, lifespan=None) -> FastAPI:
 
 
 def serve(args, path: Path) -> None:
-    verify_core(path, integrity=True)
+    verify_core(path, integrity=True, production=PRODUCTION_IMAGE)
     origin = https_origin(args.origin)
     os.environ["SOULSEED_CORE_RUNTIME_DATABASE"] = str(path)
     from . import main as core
@@ -111,6 +114,25 @@ def serve(args, path: Path) -> None:
     config.load()
     config.ssl.minimum_version = ssl.TLSVersion.TLSv1_2
     uvicorn.Server(config).run()
+
+
+def validate_production(args) -> None:
+    if args.command in {"grant", "revoke"}:
+        raise ValueError("Production uses account device sessions")
+    if args.command in {"init", "add-account"} and any(
+        DEVELOPMENT_ID.search(value) for value in (getattr(args, "owner", ""), getattr(args, "user", ""),
+                                                   getattr(args, "role", ""))
+    ):
+        raise ValueError("Development account and role IDs are reserved")
+    if args.command == "serve" and (not args.unified or args.isolated_mock or any(
+        os.getenv(name, "").strip() for name in (
+            "SOULSEED_MODEL_API_KEY", "SOULSEED_LOCAL_PAIRING_SECRET", "SOULSEED_CHAT_OPERATOR_SECRET",
+        )
+    ) or any(os.getenv(name, "").lower().strip() not in {"", "0", "false"} for name in (
+        "SOULSEED_CORE_ISOLATED_MOCK", "SOULSEED_CORE_LIFE_BACKGROUND",
+        "SOULSEED_CHAT_ASYNC_MOCK_ENABLED", "SOULSEED_CHAT_ASYNC_REAL_ENABLED",
+    ))):
+        raise ValueError("Production requires unified accounts with model, development and background settings disabled")
 
 
 def healthcheck(args) -> None:
@@ -139,6 +161,11 @@ def main() -> None:
     grant.add_argument("--hours", type=int, default=24)
     commands.add_parser("revoke").add_argument("--grant", required=True)
     commands.add_parser("backup").add_argument("file", type=Path)
+    recurring = commands.add_parser("backup-loop")
+    recurring.add_argument("--directory", type=Path, default=Path("/backups"))
+    recurring.add_argument("--interval-seconds", type=int, default=86400)
+    recurring.add_argument("--keep", type=int, default=7)
+    commands.add_parser("backup-healthcheck").add_argument("--directory", type=Path, default=Path("/backups"))
     commands.add_parser("restore").add_argument("file", type=Path)
     commands.add_parser("setup-accounts")
     account = commands.add_parser("add-account")
@@ -165,16 +192,22 @@ def main() -> None:
     args = parser.parse_args()
 
     try:
+        if PRODUCTION_IMAGE:
+            validate_production(args)
         if args.command == "healthcheck":
             healthcheck(args)
             return
+        if args.command == "backup-healthcheck":
+            from .core_backups import verify_recent_snapshot
+            verify_recent_snapshot(args.directory)
+            return
         path = core_path(args.data_dir)
         if args.command == "init":
-            initialize(path, args.owner)
+            initialize(path, args.owner, production=PRODUCTION_IMAGE)
         elif args.command == "restore":
-            snapshot(args.file.resolve(strict=True), path, restoring=True)
+            snapshot(args.file.resolve(strict=True), path, restoring=True, production=PRODUCTION_IMAGE)
         else:
-            verify_core(path)
+            verify_core(path, production=PRODUCTION_IMAGE)
             if args.command == "serve":
                 serve(args, path)
             elif args.command == "grant":
@@ -183,7 +216,11 @@ def main() -> None:
                 if not revoke(path, args.grant):
                     raise ValueError("Grant not found")
             elif args.command == "backup":
-                snapshot(path, args.file.absolute())
+                snapshot(path, args.file.absolute(), production=PRODUCTION_IMAGE)
+            elif args.command == "backup-loop":
+                from .core_backups import run_backups
+                run_backups(path, args.directory, interval=args.interval_seconds, keep=args.keep,
+                            production=PRODUCTION_IMAGE)
             elif args.command in ("setup-accounts", "add-account"):
                 from . import core_accounts
                 if args.command == "setup-accounts":

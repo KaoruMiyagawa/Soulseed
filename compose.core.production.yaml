@@ -1,0 +1,66 @@
+x-container-policy: &container-policy
+  image: soulseed-core:m4-production
+  read_only: true
+  tmpfs:
+    - /tmp:mode=1777,size=16m
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  pids_limit: 64
+  logging:
+    driver: json-file
+    options: { max-size: 5m, max-file: "3" }
+  restart: unless-stopped
+
+services:
+  core:
+    <<: *container-policy
+    build:
+      context: ./backend
+      target: production
+    environment:
+      SOULSEED_CORE_UNIFIED: "true"
+      SOULSEED_CORE_ORIGIN: ${SOULSEED_CORE_ORIGIN:?Set the canonical HTTPS origin}
+      SOULSEED_CORE_TLS_CERT: /tls/server.crt
+      SOULSEED_CORE_TLS_KEY: /tls/server.key
+      SOULSEED_CORE_TLS_CA: ${SOULSEED_CORE_TLS_CA:-}
+    ports:
+      - "${SOULSEED_CORE_PRIVATE_BIND:-127.0.0.1}:${SOULSEED_CORE_HTTPS_PORT:-8443}:8443"
+    volumes:
+      - type: bind
+        source: ${SOULSEED_CORE_DATA_DIR:?Set a dedicated persistent data directory}
+        target: /data
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${SOULSEED_CORE_TLS_DIR:?Set the directory for the TLS certificate and key}
+        target: /tls
+        read_only: true
+        bind: { create_host_path: false }
+    mem_limit: 512m
+    cpus: 1.0
+    stop_grace_period: 25s
+
+  backup:
+    <<: *container-policy
+    command: [backup-loop]
+    depends_on:
+      core:
+        condition: service_healthy
+    network_mode: none
+    healthcheck:
+      test: [CMD, python, -m, app.core_server, backup-healthcheck]
+      interval: 20s
+      timeout: 5s
+      start_period: 15s
+      retries: 3
+    volumes:
+      - type: bind
+        source: ${SOULSEED_CORE_DATA_DIR:?Set a dedicated persistent data directory}
+        target: /data
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${SOULSEED_CORE_BACKUP_DIR:?Set a separate persistent backup directory}
+        target: /backups
+        bind: { create_host_path: false }
+    mem_limit: 128m
+    cpus: 0.25

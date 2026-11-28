@@ -1,0 +1,6 @@
+{
+  "identifier": "core-connect",
+  "description": "Soulseed production connection with system TLS trust",
+  "windows": ["main"],
+  "permissions": ["allow-desktop-request", "allow-open-moment-source"]
+}
