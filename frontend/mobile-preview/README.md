@@ -15,7 +15,7 @@ npm.cmd --prefix frontend run build:mobile
 
 ## 局域网演示
 
-在 `D:\Projects\soulseed\frontend` 中运行以下命令。手机与电脑连接同一个 Wi-Fi 后，在手机浏览器打开终端显示的对应 Wi-Fi 地址，路径为 `/mobile-preview/`。
+在仓库的 `frontend/` 目录中运行以下命令。手机与电脑连接同一个 Wi-Fi 后，在手机浏览器打开终端显示的对应 Wi-Fi 地址，路径为 `/mobile-preview/`。
 
 ```powershell
 npm run build:mobile

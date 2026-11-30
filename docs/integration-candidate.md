@@ -1,10 +1,10 @@
 # Soulseed 2.10.0-rc.1 · 双端集成候选
 
-候选版本建议为 `2.10.0-rc.1`。Desktop、Mobile 与 Core 共用 `backend/app/release.json` 中的版本和 API 契约 1。Windows NSIS 使用 `com.soulseed.desktop.candidate`，Android 使用 `com.soulseed.mobile.candidate`，候选应用可单独安装体验。
+候选源码版本为 `2.10.0-rc.1`。Desktop、Mobile 与 Core 共用 `backend/app/release.json` 中的版本和 API 契约 1。Windows NSIS 使用 `com.soulseed.desktop.candidate`，Android 使用 `com.soulseed.mobile.candidate`，候选应用可单独安装体验。
 
 ## 提交继承
 
-beta.14 `b1496d5` 是共同基线。M1 `d633369`、Android M2 `ccc019e` 与 Core M2 `af16f0e` 已在 M3 基线 `36ce4bc` 汇合。之后依次为 M3 `30ef58f`、M4 `25c1de4`、M5 `6621aec`、M6 `f192be9`。整体集成从 M6 创建工作树，每项均已验证是 HEAD 的祖先。A1 配对工作树和原工作区暂缓改动继续独立保留。
+beta.14 `b1496d5` 是共同基线。M1 `d633369`、Android M2 `ccc019e` 与 Core M2 `af16f0e` 已在 M3 基线 `36ce4bc` 汇合。之后依次为 M3 `30ef58f`、M4 `25c1de4`、M5 `6621aec`、M6 `f192be9`。完整 rc.1 源码从 M6 快进纳入 main。A1 配对实验和原工作区暂缓改动在独立的本机备份中保留。
 
 ## 构建与连接
 
@@ -28,7 +28,7 @@ python backend/scripts/prepare_core_copy.py D:/ProtectedBackup/daily-backup.sqli
 
 ## 待办与体验边界
 
-远程部署、ARM64 镜像实机验证、真实模型、自主探索、Android 真机以及应用完全关闭后的远程推送继续待办。本机 QA 对话使用标注的隔离模型替身，通知采用既有安全规则从隔离对话生成续聊。生产环境只显示真实存在的经历，空记录保持空状态。当前备份目录需使用受保护存储，离机备份另待部署授权。
+Windows 本地模式已验证 Ollama Qwen3 4B 的真实聊天。远程部署、ARM64 镜像实机验证、跨端真实模型、自主探索、Android 真机以及应用完全关闭后的远程推送继续待办。本机 QA 对话使用标注的隔离模型替身，通知采用既有安全规则从隔离对话生成续聊。生产环境只显示真实存在的经历，空记录保持空状态。当前备份目录需使用受保护存储，离机备份另待部署授权。
 ## 本轮整体验收记录
 
 2026-11-28，在本机 Windows + Linux Docker + Android 16 模拟器完成分段整体验收。Windows 和 Android QA 使用与候选包相同的业务资源，只增加回环 HTTPS 验收 CA 及独立应用标识。两端登录同一账户，分别创建林愿、星澄，Windows 发起会话后 Android 续聊，反向消息也在 Windows 出现。服务重启后会话、角色、Moments 和设备授权仍可读取。Android 系统通知仅投递一次，点击进入来源角色和会话，Windows 未读数从 1 变为 0。跨账户资料、经历和会话访问被拒绝，撤销设备后返回 401。
@@ -41,6 +41,6 @@ python backend/scripts/prepare_core_copy.py D:/ProtectedBackup/daily-backup.sqli
 
 后端针对账户、创建、聊天、Moments、证据及主动联系的回归共 82 项通过；前端 13 项通过，Desktop 与 Native TypeScript/Vite 构建通过，Rust/MSVC、Gradle 和生产 Docker 构建通过。Starlette 有一项弃用提醒，Gradle 保留既有 flatDir 提醒。备份转换、凭据清除、外键与完整性检查、再次快照恢复及业务数据逐行比较通过，未连接到网络服务。
 
-候选包使用开发签名，Windows 尚未做代码签名。跨端聊天共享 Core 中的数据，但收藏仍是按服务、账户和角色隔离的客户端本地保存。客户端完全退出后需要重新登录，后台通知受 Android 生命周期约束，未提供应用完全关闭后的远程推送。主分支未合并，集成工作树未提交，M6 已独立提交。
+候选包使用开发签名，Windows 尚未做代码签名。跨端聊天共享 Core 中的数据，但收藏仍是按服务、账户和角色隔离的客户端本地保存。客户端完全退出后需要重新登录，后台通知受 Android 生命周期约束，未提供应用完全关闭后的远程推送。2026-11-30，2.10.0-rc.1 候选源码已纳入 main。
 
-可分发产物仅放在 `D:/Soulseed-Integration/Deliverables`。该目录排除 QA 安装包、隔离数据库、迁移副本、TLS 文件、口令及签名密钥。原始构建日志和私有副本留在本机独立目录，不应整体打包上网。
+候选交付归档排除 QA 安装包、隔离数据库、迁移副本、TLS 文件、口令及签名密钥。原始构建日志和私有副本留在本机独立目录，不应整体打包上网。

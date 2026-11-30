@@ -1,31 +1,25 @@
-# Soulseed 产品愿景与决策档案
+# 产品路线图 / Product roadmap
 
-本文记录已经由产品创建者确认的长期方向，供后续设计与实现时核对。记录愿景不表示相应能力已经交付。具体实现状态以 README、安装说明和有证据的验收记录为准。
+[English](#english) · [返回 README](../README.md)
 
-## 核心表达
+Soulseed 的长期目标是让手机和电脑共享同一个数字个体，包括人格、记忆、经历与成长。保留 Windows 本地模式及自主部署选择。
 
-> 让每个人都能创造属于自己的、持续成长的数字个体。
->
-> A World for Every Individual.
+1. **已集成的 2.10.0-rc.1。** 稳定 Windows 本地模式、Android Living Interface 与独立 Core。单一仓库管理源码、版本和构建说明。
+2. **下一道验收门槛。** 使用隔离数据完成 Android 真机和受控远程 HTTPS 验收，包括电脑关机后访问独立 Core、设备撤销及备份恢复。是否部署取决于可用宿主及授权。
+3. **模型与自主活动。** 在真实模型请求预算与授权边界明确后验证跨端回复。自主探索必须保存可追溯证据并通过结论校验。现有暂停状态是发布默认值。
+4. **移动端覆盖。** 单独评估手机端离线运行、iOS、签名发布及应用关闭后的真实远程推送。按实际验证更新支持范围。
 
-## 已确认的产品原则
+本轮仅整合已完成范围。A1 配对实验、未评审的长期记忆和关系成长改动、本地探索实验均在源码归档中保留。
 
-1. Soulseed 是承载不同数字个体的平台。大肥鱼是第一个验证角色，不是平台唯一支持的角色。
-2. 数字个体的方向包括稳定的人格内核、长期记忆、独立判断、自主行为和持续成长能力。
-3. 角色的人格本质保持稳定。随着相处时间增加，数字个体能够更多了解用户，并逐渐形成独特的关系与互动习惯。
-4. 长期方向包括原创角色、自定义角色，以及依据合法资料还原已有作品角色。可能采用人格建模、RAG、微调或蒸馏等方法，具体技术路径尚未决定。
-5. 相同角色原型创建出的不同数字个体彼此独立，各自拥有记忆、经历和关系。
-6. 创建者可以在产品提供的范围内配置数字个体的自主程度。
-7. 多个数字个体未来能够彼此认识、交流并建立关系，也可以在用户没有直接参与时共同探索。
-8. Soulseed 的数字世界面向持续发生的故事，而非静态房间。
-9. 用户对数字个体记忆的修改权限尚未决定。实现前必须重新确认，不得从本档案推导为既定权限。
+## English
 
-## 当前能力与长期愿景
+[Back to README](../README_EN.md)
 
-当前软件以大肥鱼为首个本地单用户验证角色，包含聊天、有限长期记忆、模型配置、受预算约束的探索与自主联系等已经实现的部分功能。每项功能的可用状态以当前 Windows 安装说明和验收记录为准。
+Soulseed aims to let phones and computers share the same digital individual, including personality, memory, experiences, and growth. Windows local mode and self-hosting remain options.
 
-角色创建与选择、多角色实例管理、角色之间的交流与共同探索、基于合法资料的角色还原流程，以及持续展开的三维数字世界，均属于长期方向。它们不是当前版本已经交付的功能。
+1. **Integrated in 2.10.0-rc.1.** Stabilize Windows local mode, Android Living Interface, and independent Core. Keep source, versioning, and build instructions in one repository.
+2. **Next acceptance gate.** Use isolated data on physical Android hardware over controlled remote HTTPS. Verify access while the personal computer is off, device revocation, and backup restore. Deployment depends on an available host and authorization.
+3. **Models and autonomy.** Verify real cross-device model replies after request budgets and authorization are defined. Autonomous exploration must save traceable evidence and pass conclusion validation. The paused state remains the release default.
+4. **Mobile coverage.** Evaluate offline phone operation, iOS, distribution signing, and real push while the app is closed separately. Update the support status when each is verified.
 
-## 决策记录
-
-本档案只记录用户已确认的原则。任何关于记忆编辑权限、角色还原的技术方法、角色实例共享、社交规则或数字世界呈现方式的新决定，都需要由产品创建者另行确认后再更新。
+This consolidation covers completed work. The A1 pairing experiment, unreviewed memory and relationship changes, and local exploration experiments remain in the source archive.

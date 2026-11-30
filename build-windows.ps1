@@ -39,7 +39,8 @@ try {
     $release = Join-Path $build "release/$($config.version)"
     New-Item -ItemType Directory -Path $release -Force | Out-Null
     $installer = Join-Path $release $name
-    Copy-Item -LiteralPath (Join-Path $bundleDir $name) -Destination $installer -Force
+    $bundleName = "$($config.productName)_$($config.version)_x64-setup.exe"
+    Copy-Item -LiteralPath (Join-Path $bundleDir $bundleName) -Destination $installer -Force
     $digest = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
     Set-Content -LiteralPath (Join-Path $release 'SHA256SUMS.txt') -Value "$digest  $name" -Encoding ascii
     Copy-Item -LiteralPath (Join-Path $root 'docs/windows-install.md') -Destination (Join-Path $release '安装与模型配置.md') -Force

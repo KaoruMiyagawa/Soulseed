@@ -1,5 +1,16 @@
-# Soulseed 技术版本档案
+# 更新日志 / Changelog
 
+## 2.10.0-rc.1 · 2026-11-30
+
+- 统一 Android、Windows 与 Core 源码、候选包配置和 API 契约。保留 Living Interface、Moments 形变、证据详情及 Windows 本地功能。
+- Core 支持独立账号、设备授权、数字个体、会话同步、陪伴消息、备份与恢复。Android 的系统通知依赖客户端运行。
+- Windows 本地 Qwen3 真实聊天已验收，跨端聊天链路使用隔离模型替身验收。生产 Core 的模型回复停用，远程部署和手机独立运行待完成。
+
+- Unified Android, Windows and Core source, candidate packaging and API contract. Retained Living Interface, Moments transitions, evidence details and Windows local features.
+- Core supports independent accounts, device sessions, digital individuals, shared conversations, companionship inbox, and backup/restore. Android system notifications require the client to run.
+- Real Qwen3 chat was verified on local Windows. Cross-device chat used an isolated substitute. Production Core disables model replies. Remote hosting and standalone phone operation are pending.
+
+## 历史记录 / Earlier releases
 ## 2.9.1-beta.13 — 自主探索可靠性
 
 - 探索问题可从已保存的生活经历、兴趣和已验证研究结论派生，同时保留选题依据和网页证据。
