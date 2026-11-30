@@ -1,5 +1,5 @@
 x-container-policy: &container-policy
-  image: soulseed-core:m4-production
+  image: soulseed-core:2.10.0-rc.1
   read_only: true
   tmpfs:
     - /tmp:mode=1777,size=16m

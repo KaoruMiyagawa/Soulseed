@@ -12,12 +12,12 @@ const nativeOutput = fileURLToPath(new URL("./dist-native", import.meta.url));
 function nativeDocument(): Plugin {
   return {
     name: "soulseed-native-document",
-    transformIndexHtml(html) {
-      return html.replace('<link rel="manifest" href="./manifest.webmanifest" />', "")
+    transformIndexHtml: { order: "pre", handler(html) {
+      return html.replace('<script type="module" src="./src/main.tsx"></script>', '<script type="module" src="./src/product.tsx"></script>').replace('<link rel="manifest" href="./manifest.webmanifest" />', "")
         .replace("<title>Soulseed · 移动体验</title>", "<title>Soulseed</title>")
         .replace("<meta charset=\"UTF-8\" />", `<meta charset="UTF-8" />
     <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https:; object-src 'none'; base-uri 'none'; frame-src 'none'; worker-src 'none'; form-action 'none'" />`);
-    },
+    } },
   };
 }
 

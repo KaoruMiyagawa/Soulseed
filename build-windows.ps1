@@ -15,6 +15,7 @@ try {
     & $Python -c "import sys, struct; assert sys.platform == 'win32' and struct.calcsize('P') == 8, 'Windows x64 Python required'"
     & $Python -m PyInstaller --clean --noconfirm --onedir --console --name soulseed-backend `
         --paths backend --add-data "$(Join-Path $root 'backend/app/persona_profile.md');app" --collect-data tzdata `
+        --add-data "$(Join-Path $root 'backend/app/release.json');app" --exclude-module app.core_mock `
         --hidden-import uvicorn.loops.asyncio --hidden-import uvicorn.protocols.http.h11_impl `
         --hidden-import uvicorn.lifespan.on --exclude-module pytest `
         --distpath (Join-Path $build 'sidecar') --workpath (Join-Path $build 'pyinstaller') `

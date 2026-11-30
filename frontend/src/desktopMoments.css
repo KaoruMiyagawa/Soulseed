@@ -1,12 +1,12 @@
 .dm-page { --dm-ink: #20394c; --dm-muted: #496271; --dm-line: #d5e2eb; color: var(--dm-ink); }
-.soulseed-app .dm-heading { align-items: center; }
+:is(.soulseed-app, .core-desktop) .dm-heading { align-items: center; }
 .dm-layout { display: grid; grid-template-columns: minmax(235px, .68fr) minmax(0, 1.7fr); align-items: start; gap: clamp(20px, 3vw, 46px); }
 .dm-list { display: grid; gap: 10px; }
 .dm-detail-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .dm-detail-bar h2 { margin: 0; font: 500 18px/1.4 var(--serif); }
-.soulseed-app .dm-card { width: 100%; display: grid; gap: 7px; padding: 16px 18px; border: 1px solid var(--dm-line); border-radius: 14px; background: #fbfdff; text-align: left; color: var(--dm-ink); }
-.soulseed-app .dm-card[aria-current="true"] { border-color: #7397b0; background: #e9f2fa; }
-.soulseed-app .dm-card:hover { border-color: #7292a6; }
+:is(.soulseed-app, .core-desktop) .dm-card { width: 100%; display: grid; gap: 7px; padding: 16px 18px; border: 1px solid var(--dm-line); border-radius: 14px; background: #fbfdff; text-align: left; color: var(--dm-ink); }
+:is(.soulseed-app, .core-desktop) .dm-card[aria-current="true"] { border-color: #7397b0; background: #e9f2fa; }
+:is(.soulseed-app, .core-desktop) .dm-card:hover { border-color: #7292a6; }
 .dm-card strong { font: 500 18px/1.5 var(--serif); overflow-wrap: anywhere; }
 .dm-card span, .dm-card time, .dm-note { color: var(--dm-muted); font-size: 13px; line-height: 1.6; }
 .dm-story { min-width: 0; border: 1px solid var(--dm-line); border-radius: 23px; background: #fbfdff; overflow: hidden; }
@@ -21,10 +21,10 @@
 .dm-claims li { padding-block: 12px; border-bottom: 1px solid var(--dm-line); }
 .dm-claims p { margin: 0 0 8px; line-height: 1.7; overflow-wrap: anywhere; }
 .dm-citations { display: flex; flex-wrap: wrap; gap: 6px; }
-.soulseed-app .dm-page .button-secondary { padding: 7px 12px; min-height: 34px; border-color: #c5d7e3; color: var(--dm-ink); background: #f8fbfd; font-size: 13px; }
-.soulseed-app .dm-page button:focus-visible { outline: 2px solid #315f85; outline-offset: 3px; }
+:is(.soulseed-app, .core-desktop) .dm-page .button-secondary { padding: 7px 12px; min-height: 34px; border-color: #c5d7e3; color: var(--dm-ink); background: #f8fbfd; font-size: 13px; }
+:is(.soulseed-app, .core-desktop) .dm-page button:focus-visible { outline: 2px solid #315f85; outline-offset: 3px; }
 .dm-sources { padding: 0; margin: 0; list-style: none; }
-.soulseed-app .dm-link { color: #245b80; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
+:is(.soulseed-app, .core-desktop) .dm-link { color: #245b80; text-align: left; text-decoration: underline; text-underline-offset: 3px; overflow-wrap: anywhere; }
 .dm-sources button span { margin-right: 9px; }
 .dm-reading blockquote, .dm-excerpt blockquote { margin: 0; padding: 13px 16px; border-left: 3px solid #9db2c5; background: #edf3f8; line-height: 1.75; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dm-state { margin: 0; padding: 30px 24px; border: 1px solid var(--dm-line); border-radius: 18px; color: var(--dm-muted); background: #f8fbfd; }

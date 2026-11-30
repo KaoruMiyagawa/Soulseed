@@ -1,3 +1,5 @@
+> 集成候选 `2.10.0-rc.1` 已在独立工作树准备，Desktop、Mobile 和 Core 的范围、构建与验收边界见 [双端集成候选说明](docs/integration-candidate.md)。正式已安装版本仍为 beta.14。
+
 **简体中文** | [English](README_EN.md)
 
 # Soulseed

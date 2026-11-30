@@ -20,6 +20,7 @@ from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
 from .moments import MomentsReader, moments_router
 from .ownership import character_scope
+from .release import RELEASE
 
 ORIGINS = [ANDROID_ORIGIN, "http://tauri.localhost", "https://tauri.localhost"]
 
@@ -119,7 +120,7 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
 
     @app.get("/api/health")
     def chat_health(_account: dict = Depends(principal)):
-        return {"chat_reply_mode": "mock" if mock else "disabled"}
+        return {"chat_reply_mode": "mock" if mock else "disabled", **RELEASE}
 
     @app.get("/api/account/devices")
     def devices(account: dict = Depends(principal)):
