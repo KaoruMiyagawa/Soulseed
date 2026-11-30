@@ -13,7 +13,7 @@ export type CoreProfile = CoreRole & {
   growth?: Array<{ activity_name: string; completed_experiences: number }>;
 };
 type Device = { id: string; label: string; expires_at: string; current: boolean };
-export type CoreAccount = { origin: string; user: string; mode: "isolated_mock" | "off";
+export type CoreAccount = { origin: string; user: string; mode: "real" | "isolated_mock" | "off";
   request: <T>(path: string, options?: RequestInit) => Promise<T> };
 export type CoreConnection = CoreAccount & {
   profile: CoreProfile;
@@ -217,7 +217,9 @@ export function CoreConversations({ connection, notice, onRead }: {
         finally { creating.current = false; }
       }}>新建会话</button>
     </header>
-    <p className="core-banner">{connection.mode === "isolated_mock" ? "隔离模型替身 · 仅用于跨端验收" : "服务端对话 · 模型回复未启用"}</p>
+    {connection.mode !== "real" && (
+      <p className="core-banner">{connection.mode === "isolated_mock" ? "隔离模型替身 · 仅用于跨端验收" : "服务端对话 · 模型回复未启用"}</p>
+    )}
     {error && <p className="core-banner" role="alert">{error}</p>}
     {active && items.some(({ id }) => id === active) ? <AsyncChat key={active}
       api={connection.origin} user={connection.user} character={role.character_id}

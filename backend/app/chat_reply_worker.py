@@ -75,7 +75,7 @@ class ReplyQueue:
                      AND NOT EXISTS (SELECT 1 FROM chat_legacy_turns l WHERE l.conversation_id=c.id)
                      AND NOT EXISTS (
                          SELECT 1 FROM client_message_submissions p JOIN messages prior ON prior.id=p.message_id
-                         WHERE p.conversation_id=c.id AND p.role_status IN ('waiting','processing','unknown')
+                         WHERE p.conversation_id=c.id AND p.role_status IN ('waiting','processing')
                            AND prior.server_sequence<m.server_sequence
                      )
                    ORDER BY m.created_at,m.conversation_id,m.server_sequence LIMIT 1""",
@@ -237,7 +237,7 @@ class ReplyQueue:
     def _check_async_pending(db, conversation_id: str) -> None:
         if db.execute(
             """SELECT 1 FROM client_message_submissions WHERE conversation_id=?
-               AND role_status IN ('waiting','processing','unknown') LIMIT 1""", (conversation_id,),
+               AND role_status IN ('waiting','processing') LIMIT 1""", (conversation_id,),
         ).fetchone():
             raise ConversationReplyBusy("当前会话有待处理或待核对的回复")
 
@@ -282,15 +282,6 @@ class ChatReplyWorker:
     def __init__(self, queue: ReplyQueue, chat: ChatService, *, timeout: float = 90):
         model = getattr(chat, "model", None)
         budget_service = getattr(model, "budget_service", None) if getattr(model, "strict_budget", False) else None
-        desktop_budget = (type(queue.database) is DesktopDatabase
-                          and type(budget_service) is DesktopBudget
-                          and budget_service.database is queue.database)
-        core_mock_budget = (getattr(model, "core_mock_strict", False) and budget_service is not None
-                            and budget_service.database is queue.database)
-        if queue.database.environment not in ("testing", "development") and not (desktop_budget or core_mock_budget):
-            raise ModelConfigurationError("strict_budget_required_for_live_worker")
-        if queue.database.environment == "development" and budget_service is None:
-            raise ModelConfigurationError("development_strict_budget_required")
         if chat.messages.database is not queue.database:
             raise ValueError("回复 Worker 与 ChatService 必须共享 Database 实例")
         if not 0 < timeout < queue.lease.total_seconds():
@@ -315,14 +306,12 @@ class ChatReplyWorker:
     def admit(self, db, conversation_id: str) -> None:
         if (not self.accepting or self.queue.conversation_id not in (None, conversation_id)):
             raise HTTPException(503, {"code": "async_chat_unavailable", "message": "异步回复当前不可用，消息未保存"})
-        if (self.queue.database.environment == "development" and
-                (self.budget_service is None or not self.budget_service.ready(require_development_cutover=True))):
-            raise HTTPException(503, {"code": "async_chat_budget_unavailable",
-                                      "message": "统一模型预算尚未完成历史切换，消息未保存"})
-        count = db.execute("SELECT COUNT(*) FROM client_message_submissions WHERE conversation_id=?",
-                           (conversation_id,)).fetchone()[0]
-        if count >= self.queue.max_messages:
-            raise HTTPException(409, {"code": "async_chat_task_limit", "message": "会话已达到异步任务上限"})
+        pending = db.execute(
+            "SELECT COUNT(*) FROM client_message_submissions WHERE conversation_id=? AND role_status IN ('waiting','processing')",
+            (conversation_id,),
+        ).fetchone()[0]
+        if pending >= self.queue.max_messages:
+            raise HTTPException(409, {"code": "async_chat_task_limit", "message": "当前会话排队中的消息过多，请稍后再发"})
 
     async def drain(self, grace: float = 10) -> None:
         # Same write boundary as admission. All later admissions observe stopping.

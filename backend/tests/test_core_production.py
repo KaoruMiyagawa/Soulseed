@@ -14,7 +14,11 @@ def test_production_rejects_mock_legacy_and_development_ids(monkeypatch):
         monkeypatch.delenv(key, raising=False)
     serve = Namespace(command="serve", unified=True, isolated_mock=False)
     validate_production(serve)
-    for flag in ("SOULSEED_CORE_ISOLATED_MOCK", "SOULSEED_CORE_LIFE_BACKGROUND", "SOULSEED_MODEL_API_KEY"):
+    with monkeypatch.context() as override:
+        override.setenv("SOULSEED_MODEL_ENABLED", "true")
+        override.setenv("SOULSEED_MODEL_API_KEY", "authorized-key")
+        validate_production(serve)
+    for flag in ("SOULSEED_CORE_ISOLATED_MOCK", "SOULSEED_CHAT_ASYNC_MOCK_ENABLED", "SOULSEED_LOCAL_PAIRING_SECRET"):
         with monkeypatch.context() as override:
             override.setenv(flag, "true")
             with pytest.raises(ValueError, match="disabled"):

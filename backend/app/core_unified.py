@@ -2,6 +2,7 @@
 
 import asyncio
 from contextlib import asynccontextmanager
+from copy import copy
 from datetime import timedelta
 from pathlib import Path
 import sqlite3
@@ -14,10 +15,12 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
 from . import core_accounts, core_roles
+from .chat_reply_worker import ChatReplyWorker, ReplyQueue
 from .contact_scheduler import ContactScheduler
 from .core_contacts import ContactPreferences, CoreContacts
 from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
+from .model_adapter import OpenAICompatibleAdapter
 from .moments import MomentsReader, moments_router
 from .ownership import character_scope
 from .release import RELEASE
@@ -31,9 +34,31 @@ class Login(BaseModel):
     device: str = Field(min_length=1, max_length=64)
 
 
+def _real_model_ready(settings) -> bool:
+    return bool(
+        getattr(settings, "model_enabled", False)
+        and (getattr(settings, "model_api_key", None) or "").strip()
+        and (getattr(settings, "model_name", None) or "").strip()
+    )
+
+
+def _make_real_worker(path: Path, core) -> ChatReplyWorker:
+    chat = copy(core.chat)
+    chat.model = OpenAICompatibleAdapter(core.settings)
+    chat.persona_resolver = lambda character: core_roles.persona_for(path, character)
+    queue = ReplyQueue(
+        core.database,
+        max_messages=core.settings.chat_async_max_messages,
+        max_attempts=core.settings.chat_async_max_attempts,
+        max_output_tokens=core.settings.model_max_output_tokens,
+    )
+    return ChatReplyWorker(queue, chat)
+
+
 def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_enabled: bool = False) -> FastAPI:
     host = urlsplit(https_origin(origin)).netloc
     contacts = CoreContacts(core.life_repository, enabled=contact_enabled)
+    real_enabled = not mock and _real_model_ready(getattr(core, "settings", None))
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -45,6 +70,8 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
             if mock:
                 from .core_mock import make_mock_worker
                 worker = make_mock_worker(path, core)
+            elif real_enabled:
+                worker = _make_real_worker(path, core)
             app.state.chat_worker = worker
             if worker:
                 worker.start()
@@ -110,9 +137,11 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
     def login(body: Login, request: Request):
         if not body.device.strip():
             raise HTTPException(422, "请输入设备名称")
+        worker = getattr(app.state, "chat_worker", None)
+        mode = "isolated_mock" if mock else ("real" if real_enabled and worker and worker.accepting else "off")
         return {**core_accounts.login(path, body.user, body.password, body.device,
                                       request.client.host if request.client else "unknown"),
-                "reply_mode": "isolated_mock" if mock else "off"}
+                "reply_mode": mode}
 
     @app.get("/api/account/session")
     def session(account: dict = Depends(principal)):
@@ -120,7 +149,9 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
 
     @app.get("/api/health")
     def chat_health(_account: dict = Depends(principal)):
-        return {"chat_reply_mode": "mock" if mock else "disabled", **RELEASE}
+        worker = getattr(app.state, "chat_worker", None)
+        mode = "mock" if mock else ("real" if real_enabled and worker and worker.accepting else "disabled")
+        return {"chat_reply_mode": mode, **RELEASE}
 
     @app.get("/api/account/devices")
     def devices(account: dict = Depends(principal)):

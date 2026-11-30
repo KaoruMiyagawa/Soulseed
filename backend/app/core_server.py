@@ -126,13 +126,12 @@ def validate_production(args) -> None:
         raise ValueError("Development account and role IDs are reserved")
     if args.command == "serve" and (not args.unified or args.isolated_mock or any(
         os.getenv(name, "").strip() for name in (
-            "SOULSEED_MODEL_API_KEY", "SOULSEED_LOCAL_PAIRING_SECRET", "SOULSEED_CHAT_OPERATOR_SECRET",
+            "SOULSEED_LOCAL_PAIRING_SECRET", "SOULSEED_CHAT_OPERATOR_SECRET",
         )
     ) or any(os.getenv(name, "").lower().strip() not in {"", "0", "false"} for name in (
-        "SOULSEED_CORE_ISOLATED_MOCK", "SOULSEED_CORE_LIFE_BACKGROUND",
-        "SOULSEED_CHAT_ASYNC_MOCK_ENABLED", "SOULSEED_CHAT_ASYNC_REAL_ENABLED",
+        "SOULSEED_CORE_ISOLATED_MOCK", "SOULSEED_CHAT_ASYNC_MOCK_ENABLED",
     ))):
-        raise ValueError("Production requires unified accounts with model, development and background settings disabled")
+        raise ValueError("Production requires unified accounts with mock and development settings disabled")
 
 
 def healthcheck(args) -> None:

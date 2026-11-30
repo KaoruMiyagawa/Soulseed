@@ -8,20 +8,23 @@ from app.core_server import create_server
 from app.core_state import authenticate, connect, core_path, initialize, issue, revoke, snapshot
 
 
-def test_core_runtime_forces_model_and_desktop_credentials_off(tmp_path, monkeypatch):
+def test_core_runtime_honors_explicit_model_settings_and_keeps_desktop_secrets_off(tmp_path, monkeypatch):
     path = core_path(tmp_path)
     monkeypatch.setenv("SOULSEED_CORE_RUNTIME_DATABASE", str(path))
     monkeypatch.setenv("SOULSEED_MODEL_ENABLED", "true")
-    monkeypatch.setenv("SOULSEED_MODEL_API_KEY", "synthetic-unused-model-key")
+    monkeypatch.setenv("SOULSEED_MODEL_API_KEY", "authorized-core-model-key")
+    monkeypatch.setenv("SOULSEED_MODEL_NAME", "gpt-4o-mini")
     monkeypatch.setenv("SOULSEED_LOCAL_PAIRING_SECRET", "x" * 48)
-    monkeypatch.setenv("SOULSEED_CHAT_ASYNC_REAL_ENABLED", "true")
     monkeypatch.setenv("SOULSEED_EXPLORATION_ENABLED", "true")
     get_settings.cache_clear()
     try:
         settings = get_settings()
         assert settings.database_path == str(path)
-        assert settings.model_api_key is None and settings.local_pairing_secret is None
-        assert not (settings.model_enabled or settings.exploration_enabled or settings.chat_async_real_enabled)
+        assert settings.model_enabled is True
+        assert settings.model_api_key == "authorized-core-model-key"
+        assert settings.model_name == "gpt-4o-mini"
+        assert settings.local_pairing_secret is None
+        assert not settings.exploration_enabled
     finally:
         get_settings.cache_clear()
 
@@ -80,3 +83,93 @@ def test_restore_preserves_records_without_restoring_credentials_or_replacing_fi
     assert authenticate(restored, grant["token"]) is None
     assert authenticate(path, grant["token"])["user_id"] == "owner-a"
     assert issue(restored, "owner-a", "big_fish", "Restored device", 1)["token"] != grant["token"]
+
+
+def test_core_unified_enables_real_model_worker_and_long_conversation(tmp_path):
+    from contextlib import asynccontextmanager
+    from types import SimpleNamespace
+
+    from app.chat_service import ChatService
+    from app.config import Settings
+    from app.core_accounts import provision, setup_accounts
+    from app.core_unified import make_unified
+    from app.db import Database
+    from app.life import LifeRepository
+    from app.message_delivery import MessageDeliveryRepository
+    from app.repositories import ConversationRepository, MessageRepository
+
+    path = core_path(tmp_path)
+    initialize(path, "owner")
+    setup_accounts(path)
+    provision(path, "owner", "test-password-123!", "big_fish", "大肥鱼", "# 大肥鱼\n你是活泼好奇的大肥鱼。")
+
+    database = Database(str(path), environment="production")
+    database.initialize()
+    settings = Settings(
+        environment="production",
+        database_path=str(path),
+        model_enabled=True,
+        model_api_key="authorized-test-key",
+        model_name="test-real-model",
+        model_base_url="http://127.0.0.1:11434/v1",
+        model_request_log_path=str(tmp_path / "requests.jsonl"),
+        chat_async_max_messages=2,
+        _env_file=None,
+    )
+    conversations = ConversationRepository(database)
+    messages = MessageRepository(database)
+    life = LifeRepository(database)
+    chat = ChatService(conversations, messages, model=None, system_prompt="fallback")
+
+    @asynccontextmanager
+    async def fake_lifespan(_app, standalone_accounts=False):
+        yield
+
+    core_stub = SimpleNamespace(
+        database=database,
+        settings=settings,
+        life_repository=life,
+        chat=chat,
+        lifespan=fake_lifespan,
+        list_conversations=lambda: [],
+        create_conversation=lambda: {},
+        get_message_feed=lambda conversation_id: {},
+        save_user_message=lambda conversation_id: {},
+        get_user_message_submission=lambda conversation_id, client_message_id: {},
+    )
+    app = make_unified(path, "https://core.test", core_stub, mock=False)
+    with TestClient(app, base_url="https://core.test") as client:
+        worker = app.state.chat_worker
+        assert worker is not None and worker.accepting
+        assert worker.chat.persona_resolver("big_fish").startswith("# 大肥鱼")
+
+        login_resp = client.post(
+            "/api/account/login",
+            headers={"Origin": "https://localhost"},
+            json={"user": "owner", "password": "test-password-123!", "device": "Phone"},
+        )
+        assert login_resp.status_code == 200
+        login_data = login_resp.json()
+        assert login_data["reply_mode"] == "real"
+
+        health_resp = client.get(
+            "/api/health",
+            headers={"Authorization": "Bearer " + login_data["token"], "Origin": "https://localhost"},
+        )
+        assert health_resp.status_code == 200
+        assert health_resp.json()["chat_reply_mode"] == "real"
+
+        # Finished historical messages must not block new admissions in long conversations.
+        conv_id = conversations.create()["id"]
+        delivery = MessageDeliveryRepository(database)
+        for index in range(3):
+            delivery.submit(
+                user_id="owner", character_id="big_fish", conversation_id=conv_id,
+                client_message_id=f"done-{index}", client_stream_id="long-stream", client_sequence=index + 1,
+                content=f"历史消息 {index}",
+            )
+            claim = worker.queue.claim()
+            assert claim is not None
+            worker.queue.interrupted(claim, "done_for_test")
+        with database.atomic() as db:
+            worker.admit(db, conv_id)

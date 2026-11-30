@@ -260,14 +260,16 @@ async def test_expired_worker_cannot_commit_late_model_reply(database, clock):
     task = asyncio.create_task(worker.run_one())
     await asyncio.wait_for(model.started.wait(), 5)
     clock.expire()
-    assert ReplyQueue(Database(database.path), clock=clock).claim() is None
+    # An expired/unknown first turn must not permanently block later messages.
+    claimed = ReplyQueue(Database(database.path), clock=clock).claim()
+    assert claimed is not None and claimed.message_id == second["message_id"]
     model.release.set()
     await asyncio.wait_for(task, 5)
     record = state(database, first)
     assert record["role_status"] == "unknown" and record["reply"] is None
     assert record["reply_error_code"] == "execution_lease_expired"
     assert record["model_started_at"]
-    assert state(database, second)["role_status"] == "waiting"
+    assert state(database, second)["role_status"] == "processing"
     assert len(model.calls) == 1
     assert len(MessageRepository(database).list_for_conversation(conversation)) == 2
 
@@ -480,14 +482,15 @@ async def test_worker_with_real_adapter_and_offline_http_transport(ctx, clock, o
     if outcome == "lost":
         assert current["role_status"] == "unknown" and current["reply"] is None
         assert current["reply_error_code"] == "model_outcome_unknown"
-        assert not await worker.run_one()
         assert attempts[0]["outcome"] == "unknown" and attempts[0]["http_status"] is None
+        # Subsequent queued messages remain claimable after a lost model turn.
+        assert await worker.run_one()
     else:
         assert current["role_status"] == "completed"
         assert current["reply"]["user_message_id"] == saved["message_id"]
         assert attempts[-1]["outcome"] == "response"
         assert attempts[-1]["reply_message_id"] == current["reply"]["id"]
-    assert state(db, queued)["role_status"] == "waiting"
+        assert state(db, queued)["role_status"] == "waiting"
 
 
 @pytest.mark.asyncio
@@ -516,7 +519,8 @@ async def test_worker_cancellation_during_adapter_request_survives_restart(datab
     assert state(database, second)["role_status"] == "waiting"
     reopened = Database(database.path)
     reopened.initialize()
-    assert ReplyQueue(reopened, clock=clock).claim() is None
+    claimed = ReplyQueue(reopened, clock=clock).claim()
+    assert claimed is not None and claimed.message_id == second["message_id"]
     assert calls == ["/v1/chat/completions"]
 
 

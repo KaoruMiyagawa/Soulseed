@@ -1,6 +1,22 @@
 # 更新日志 / Changelog
 
-## 2.10.0-rc.1 · 2026-11-30
+## 未发布 / Unreleased · 第一阶段：真实大脑（[Antigravity / 反重力] · 2026-11-30）
+
+> 贡献者标注：以下改动由 **[Antigravity / 反重力]** 完成，用于区分此前由 **Codex** 完成的 `2.10.0-rc.1` 及更早版本记录。
+
+- **解除独立 Core 仅支持 Mock 的限制，接入真实模型回复**：
+  - [config.py](backend/app/config.py)：取消 Core 运行时强制清空 `model_api_key` 和关闭 `model_enabled` 的覆盖，改为按显式环境变量授权启用真实模型（默认仍关闭，不擅自产生费用），并移除真实异步聊天仅限 development 单会话及强制严格预算的旧校验。
+  - [core_server.py](backend/app/core_server.py)：生产校验放行用户显式配置的真实模型参数，继续禁止生产镜像启用 `isolated_mock`。
+  - [core_unified.py](backend/app/core_unified.py)：配置真实模型后直接复用 `ChatReplyWorker` 与 `OpenAICompatibleAdapter` 启动真实回复 Worker，通过 `persona_for` 加载角色实际保存的人格；`/api/account/login` 与 `/api/health` 返回真实模式状态 `"real"`。
+- **修复异步聊天队列阻碍长期聊天与单次失败堵塞会话的问题**：
+  - [chat_reply_worker.py](backend/app/chat_reply_worker.py)：移除 live worker 对严格预算模式的准入拦截；`unknown` 状态的历史消息不再阻塞后续新消息；队列上限从统计历史累计消息数改为仅统计当前排队/处理中的任务数。
+- **客户端与生产部署透传真实模型模式**：
+  - [CoreSession.tsx](frontend/src/CoreSession.tsx)：支持识别 `reply_mode: "real"`，真实模式下不再显示“模型回复未启用”横幅。
+  - [compose.core.production.yaml](compose.core.production.yaml) 与 [core.production.env.example](deploy/core.production.env.example)：补充可选的真实模型环境变量透传（默认 `SOULSEED_MODEL_ENABLED=false`）。
+- **精简妨碍自然表达的防御性人格提示词**：
+  - [persona_profile.md](backend/app/persona_profile.md)：移除内部状态枚举词和冗长的客服式能力快照免责条款，保留不编造未发生经历的核心诚实原则。
+
+## 2.10.0-rc.1 · 2026-11-30（Codex）
 
 - 统一 Android、Windows 与 Core 源码、候选包配置和 API 契约。保留 Living Interface、Moments 形变、证据详情及 Windows 本地功能。
 - Core 支持独立账号、设备授权、数字个体、会话同步、陪伴消息、备份与恢复。Android 的系统通知依赖客户端运行。

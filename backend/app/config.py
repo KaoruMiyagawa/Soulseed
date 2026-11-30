@@ -137,14 +137,6 @@ class Settings(BaseSettings):
     def validate_environment(self) -> "Settings":
         if self.chat_async_mock_enabled and self.environment != "testing":
             raise ValueError("异步聊天 Mock Worker 仅可在 testing 环境启用")
-        if self.chat_async_real_enabled and (
-            self.environment != "development" or not (self.chat_async_conversation_id or "").strip()
-        ):
-            raise ValueError("真实异步聊天必须明确指定 Development 测试会话")
-        if self.chat_async_real_enabled and not self.model_budget_strict_enabled:
-            raise ValueError("真实异步聊天必须启用统一严格模型预算")
-        if self.model_budget_strict_enabled and self.environment != "development":
-            raise ValueError("统一真实模型预算仅允许在 Development 中启用")
         if self.host not in {"127.0.0.1", "localhost", "::1"}:
             raise ValueError("当前身份方案仅支持本地回环地址")
 
@@ -193,12 +185,15 @@ def get_settings() -> Settings:
     core_path = os.environ.get("SOULSEED_CORE_RUNTIME_DATABASE")
     if core_path:
         # The server entry point validates and selects its own initialized volume.
-        # Ignore desktop credentials, dotenv and feature flags for model-backed jobs.
+        # Real model settings are opt-in via explicit environment variables so
+        # Core never incurs model usage without operator authorization.
+        default_log_path = str(Path(core_path).expanduser().resolve(strict=False).parent / "model_requests.jsonl")
         return Settings(
             environment="production", database_path=core_path, host="127.0.0.1",
-            model_api_key=None, local_pairing_secret=None, model_enabled=False,
-            model_trust_env=False, chat_async_mock_enabled=False, chat_async_real_enabled=False,
-            model_budget_strict_enabled=False, chat_operator_secret=None,
+            local_pairing_secret=None, chat_operator_secret=None,
+            chat_async_mock_enabled=False,
+            model_budget_strict_enabled=False,
+            model_request_log_path=os.environ.get("SOULSEED_MODEL_REQUEST_LOG_PATH") or default_log_path,
             life_background_enabled=os.environ.get("SOULSEED_CORE_LIFE_BACKGROUND") == "true",
             contact_enabled=False, contact_model_generation_enabled=False, contact_background_enabled=False,
             exploration_enabled=False, autonomous_intent_shadow_enabled=False,
