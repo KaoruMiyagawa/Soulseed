@@ -1,5 +1,18 @@
 # 更新日志 / Changelog
 
+## 未发布 / Unreleased · 第二阶段：连续自我（[Antigravity / 反重力] · 2026-11-30）
+
+> 贡献者标注：以下改动由 **[Antigravity / 反重力]** 完成，用于区分此前由 **Codex** 完成的 `2.10.0-rc.1` 及更早版本记录。
+
+- **LLM 异步记忆提炼（复用现有 SQLite 记忆表，不引入独立向量库）**：
+  - [llm_extractor.py](backend/app/memory/llm_extractor.py)：新增 `LLMMemoryExtractor`，每轮对话回复完成后后台异步提炼关于用户的事实、目标、关系、共同经历以及大肥鱼自身的兴趣与观点；支持对已有记忆自然更新，不阻塞正常回复。
+- **核心自我摘要直注 + 旁路正常聊天中的重型记忆审批流**：
+  - [chat_service.py](backend/app/chat_service.py) 与 [main.py](backend/app/main.py)：正常聊天主路径移除正则提取与 `correction_flow` / `clarification` / `proposal` 审批拦截，本地与 Core 共享同一套认知大脑；每次回复前将近期高权重核心记忆与关键词检索结果合并注入上下文，避免无关键词命中时“失忆”。
+- **保留直接查看、修改和删除记忆的能力**：
+  - [api.py](backend/app/memory/api.py)、[main.py](backend/app/main.py)、[core_unified.py](backend/app/core_unified.py)：提供直接的 `GET / PATCH / DELETE` 记忆接口（本地 `/api/memories` 与 Core `/api/characters/{character_id}/memories`）。
+- **随重构清理历史阶段残留**：
+  - 移除不再使用的 `frontend/src-tauri/tauri.m3.conf.json` ~ `tauri.m6.conf.json` 阶段配置文件。
+
 ## 未发布 / Unreleased · 第一阶段：真实大脑（[Antigravity / 反重力] · 2026-11-30）
 
 > 贡献者标注：以下改动由 **[Antigravity / 反重力]** 完成，用于区分此前由 **Codex** 完成的 `2.10.0-rc.1` 及更早版本记录。

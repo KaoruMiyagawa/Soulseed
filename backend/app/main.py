@@ -29,7 +29,21 @@ from .model_adapter import (ModelConfigurationError, ModelRequestError, OpenAICo
                             ModelDailyQuotaExhausted, ModelQuotaUnavailable, ModelBudgetContext)
 from .model_budget import BudgetRejected, ModelBudgetService
 from .model_budget_history import ModelBudgetCutover
-from .memory import ClarificationApplicationService, ClarificationRepository, CorrectionFlowService, DeterministicMemoryExtractor, MemoryContextBuilder, MemoryCorrectionService, MemoryProposalRepository, MemoryProposalService, MemoryRepository, MemoryRetriever, MemoryService
+from .memory import (
+    ClarificationApplicationService,
+    ClarificationRepository,
+    CorrectionFlowService,
+    DeterministicMemoryExtractor,
+    LLMMemoryExtractor,
+    MemoryContextBuilder,
+    MemoryCorrectionService,
+    MemoryProposalRepository,
+    MemoryProposalService,
+    MemoryRepository,
+    MemoryRetriever,
+    MemoryService,
+    create_memory_router,
+)
 from .persona import resolve_system_prompt
 from .proposal_api import create_proposal_router
 from .repositories import ConversationRepository, MessageRepository
@@ -263,26 +277,23 @@ clarification_application = ClarificationApplicationService(
     clarification_repository, proposal_service, memory_correction_service
 )
 memory_retriever = MemoryRetriever(memory_service)
+llm_memory_extractor = LLMMemoryExtractor(memory_service)
 chat = ChatService(
     conversations,
     messages,
     model_adapter,
     resolve_system_prompt(settings.system_prompt),
     memory_service,
-    DeterministicMemoryExtractor(),
+    None,
     memory_retriever,
     MemoryContextBuilder(
         max_chars=settings.memory_context_max_chars,
-        max_items=settings.memory_context_max_items,
+        max_items=max(settings.memory_context_max_items, 10),
         max_item_chars=settings.memory_item_max_chars,
     ),
-    correction_flow=correction_flow,
-    clarification_repository=clarification_repository,
-    proposal_service=proposal_service,
-    clarification_application=clarification_application,
-    memory_correction_service=memory_correction_service,
     life_repository=life_repository,
     contact_service=contact_service,
+    llm_memory_extractor=llm_memory_extractor,
     context_window=ModelContextWindow(ContextWindowLimits(
         max_input_tokens=settings.model_context_input_token_budget,
         max_persona_tokens=settings.model_context_persona_token_budget,
@@ -565,6 +576,7 @@ def get_memory_correction_service() -> MemoryCorrectionService:
 
 
 app.include_router(create_proposal_router(get_proposal_service, get_memory_correction_service))
+app.include_router(create_memory_router(memory_service, prefix="/api/memories"))
 app.include_router(moments_router(MomentsReader(database.path)))
 
 

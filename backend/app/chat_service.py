@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import re
@@ -21,8 +22,9 @@ from .memory.clarification_repository import (
     ClarificationStatus,
 )
 from .memory.extractor import DeterministicMemoryExtractor
+from .memory.llm_extractor import LLMMemoryExtractor
 from .memory.models import CorrectionIntent
-from .memory.retriever import MemoryRetriever
+from .memory.retriever import MemoryMatch, MemoryRetriever
 from .memory.service import MemoryService
 from .model_adapter import (
     ClarificationAction,
@@ -99,10 +101,12 @@ class ChatService:
         contact_service=None,
         context_window: ModelContextWindow | None = None,
         runtime_features: dict | None = None,
+        llm_memory_extractor: LLMMemoryExtractor | None = None,
     ):
         self.conversations, self.messages, self.model, self.system_prompt = conversations, messages, model, system_prompt
         self.persona_resolver = None
         self.memory_service, self.memory_extractor = memory_service, memory_extractor
+        self.llm_memory_extractor = llm_memory_extractor
         self.memory_retriever, self.memory_context_builder = memory_retriever, memory_context_builder
         self.correction_flow = correction_flow
         self.clarifications = clarification_repository
@@ -116,6 +120,7 @@ class ChatService:
         self.context_window = context_window or ModelContextWindow()
         self.runtime_features = runtime_features or {}
         self.last_context_report = None
+        self._bg_memory_tasks: set[asyncio.Task] = set()
 
     async def send(self, conversation_id: str, content: str) -> dict:
         checkpoint("user_persistence")
@@ -180,6 +185,8 @@ class ChatService:
         if self.memory_retriever and self.memory_context_builder:
             try:
                 memory_matches = self.memory_retriever.retrieve(content)
+                if self.llm_memory_extractor is not None and self.memory_service is not None:
+                    memory_matches = self._merge_core_self_memories(memory_matches)
                 memory_context = self.memory_context_builder.build(memory_matches)
             except Exception:
                 logger.exception("记忆检索或上下文组装失败，继续执行聊天请求 message_id=%s", user_message["id"])
@@ -360,7 +367,52 @@ class ChatService:
                 except Exception:
                     logger.exception("释放生活分享候选保留失败 intent_id=%s", share_reservation["intent_id"])
             raise
+        self._schedule_llm_memory_extraction(conversation_id, user_message, assistant_message)
         return {**assistant_message, "correction": self._correction_summary(correction_results)}
+
+    def _merge_core_self_memories(self, retrieved: list[MemoryMatch], *, core_limit: int = 8) -> list[MemoryMatch]:
+        """Always keep recent high-importance self/user memories in context alongside keyword hits."""
+        seen = {match.memory.id for match in retrieved}
+        merged = list(retrieved)
+        active = self.memory_service.list_memories(limit=50)
+        # Sort by highest importance then most recently updated.
+        active.sort(key=lambda item: (item.importance, item.updated_at), reverse=True)
+        for item in active:
+            if item.id in seen:
+                continue
+            sources = tuple(self.memory_service.list_sources(item.id))
+            merged.append(MemoryMatch(item, sources, item.importance, ()))
+            seen.add(item.id)
+            if len(merged) >= len(retrieved) + core_limit:
+                break
+        return merged
+
+    def _schedule_llm_memory_extraction(self, conversation_id: str, user_message: dict, assistant_message: dict) -> None:
+        if self.llm_memory_extractor is None or self.model is None:
+            return
+        character_id = current_character.get()
+        history = self.messages.history_before(conversation_id, user_message["id"])
+        recent_turns = [
+            {"role": item["role"], "content": item["content"]}
+            for item in history[-4:]
+            if item.get("role") in {"user", "assistant"}
+        ]
+        recent_turns.append({"role": "user", "content": user_message["content"]})
+        recent_turns.append({"role": "assistant", "content": assistant_message["content"]})
+        try:
+            task = asyncio.create_task(
+                self.llm_memory_extractor.extract_and_persist(
+                    model=self.model,
+                    character_id=character_id,
+                    user_message=user_message,
+                    assistant_message=assistant_message,
+                    recent_turns=recent_turns,
+                )
+            )
+        except RuntimeError:
+            return
+        self._bg_memory_tasks.add(task)
+        task.add_done_callback(self._bg_memory_tasks.discard)
 
     def _persist_reply(self, user_message: dict, save, *args, **kwargs):
         execution = _reply_execution.get()

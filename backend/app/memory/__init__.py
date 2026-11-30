@@ -20,6 +20,8 @@ from .models import (
     SourceRole,
 )
 from .extractor import DeterministicMemoryExtractor, MemoryCandidate
+from .llm_extractor import LLMMemoryExtractor
+from .api import create_memory_router
 from .context_builder import MemoryContextBuilder
 from .retriever import MemoryMatch, MemoryRetriever
 from .repositories import IdempotencyConflictError, MemoryRepository, MemorySource

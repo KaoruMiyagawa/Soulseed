@@ -20,6 +20,7 @@ from .contact_scheduler import ContactScheduler
 from .core_contacts import ContactPreferences, CoreContacts
 from .core_server import ANDROID_ORIGIN, https_origin
 from .core_state import connect, owned_character, verify_core
+from .memory import create_memory_router
 from .model_adapter import OpenAICompatibleAdapter
 from .moments import MomentsReader, moments_router
 from .ownership import character_scope
@@ -88,7 +89,7 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
                     await worker.drain()
 
     app = FastAPI(lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None, redirect_slashes=False)
-    app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "DELETE"],
+    app.add_middleware(CORSMiddleware, allow_origins=ORIGINS, allow_methods=["GET", "POST", "PATCH", "DELETE"],
                        allow_headers=["Authorization", "Content-Type"], max_age=300)
 
     @app.middleware("http")
@@ -208,6 +209,8 @@ def make_unified(path: Path, origin: str, core, *, mock: bool = False, contact_e
                        methods=["POST"], status_code=201)
     role.add_api_route("/conversations/{conversation_id}/user-messages/{client_message_id}",
                        core.get_user_message_submission, methods=["GET"])
+    if getattr(core, "memory_service", None) is not None:
+        role.include_router(create_memory_router(core.memory_service))
     app.include_router(role)
     app.include_router(moments_router(MomentsReader(path)), dependencies=[Depends(scoped)])
     return app
